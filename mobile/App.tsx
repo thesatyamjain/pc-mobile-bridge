@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   BackHandler,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -48,6 +49,39 @@ function isValidBridgeUrl(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+function AppIconTile({
+  app,
+  baseUrl,
+  token,
+}: {
+  app: InstalledApp;
+  baseUrl: string;
+  token: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <View style={[styles.tileIcon, { backgroundColor: tileColor(app.name) }]}>
+        <Text style={styles.tileInitials}>{initials(app.name)}</Text>
+      </View>
+    );
+  }
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  return (
+    <View style={styles.tileIconWrap}>
+      <Image
+        source={{
+          uri: `${cleanBase}/api/apps/${app.id}/icon`,
+          headers: { Authorization: `Bearer ${token}` },
+        }}
+        style={styles.tileImg}
+        resizeMode="contain"
+        onError={() => setFailed(true)}
+      />
+    </View>
+  );
 }
 
 function BridgeApp() {
@@ -479,9 +513,7 @@ function BridgeApp() {
                 }
                 renderItem={({ item }) => (
                   <Pressable onPress={() => launchApp(item.id)} style={[styles.tile, { width: `${100 / numCols}%` }]}>
-                    <View style={[styles.tileIcon, { backgroundColor: tileColor(item.name) }]}>
-                      <Text style={styles.tileInitials}>{initials(item.name)}</Text>
-                    </View>
+                    <AppIconTile app={item} baseUrl={serverUrl} token={token} />
                     <Text style={[styles.tileLabel, { color: theme.ink }]} numberOfLines={2}>
                       {item.name}
                     </Text>
@@ -606,6 +638,8 @@ const styles = StyleSheet.create({
   inlineErr: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 10, padding: 10 },
   tile: { alignItems: "center", paddingVertical: 10, paddingHorizontal: 4, gap: 6 },
   tileIcon: { width: 54, height: 54, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  tileIconWrap: { width: 54, height: 54, borderRadius: 15, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  tileImg: { width: 46, height: 46 },
   tileInitials: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
   tileLabel: { fontSize: 12, fontWeight: "500", textAlign: "center" },
   keybar: { maxHeight: 58, borderTopWidth: 1 },

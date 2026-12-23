@@ -613,12 +613,25 @@
       const grid = state.loadingApps
         ? el("p", { class: "muted" }, "Scanning Windows apps...")
         : filtered.length
-          ? el("div", { class: "drawer-grid" }, filtered.map((app) =>
-              el("button", { class: "app-tile", onclick: () => launchApp(app.id) }, [
-                el("div", { class: "app-icon", style: `background:${tileColor(app.name)}` }, initials(app.name)),
+          ? el("div", { class: "drawer-grid" }, filtered.map((app) => {
+              const iconBox = el("div", { class: "app-icon", style: `background:${tileColor(app.name)}` }, initials(app.name));
+              const img = el("img", {
+                src: `/api/apps/${app.id}/icon?token=${encodeURIComponent(state.token)}`,
+                alt: "",
+                style: "width:42px;height:42px;object-fit:contain;display:block;",
+                onload: () => {
+                  iconBox.style.background = "transparent";
+                  iconBox.style.boxShadow = "none";
+                  iconBox.textContent = "";
+                  iconBox.appendChild(img);
+                },
+                onerror: () => img.remove(),
+              });
+              return el("button", { class: "app-tile", onclick: () => launchApp(app.id) }, [
+                iconBox,
                 el("span", { class: "app-name" }, app.name),
-              ])
-            ))
+              ]);
+            }))
           : el("p", { class: "muted" }, "No matching apps found.");
 
       return [

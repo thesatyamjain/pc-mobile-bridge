@@ -138,3 +138,10 @@ def test_count_interactive_nodes_ignores_window_chrome() -> None:
     real_btn = serialize_control_node("n_3", "ButtonControl", "Save", True)
     win["children"].append(real_btn)
     assert count_interactive_nodes(win) == 1
+
+
+def test_app_icon_auth_and_validation() -> None:
+    client, _, _ = _client()
+    assert client.get("/api/apps/0123456789abcdef/icon").status_code == 401
+    assert client.get("/api/apps/bad/icon?token=test-secret-token-123").status_code == 400
+    assert client.get("/api/apps/ffffffffffffffff/icon?token=test-secret-token-123").status_code == 404

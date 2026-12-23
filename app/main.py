@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.apps import AppCatalog
 from app.config import BASE_DIR, Settings, get_settings, verify_token
+from app.icons import get_app_icon_png
 from app.uia_bridge import TreeBounds, UIABridge
 
 WEB_DIR = BASE_DIR / "web"
@@ -97,6 +98,25 @@ def create_app(
         if launched is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="App not found")
         return {"ok": True, "app": launched.to_public_dict()}
+
+    @app.get("/api/apps/{app_uid}/icon")
+    def app_icon(
+        app_uid: str,
+        token: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> Response:
+        bearer = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else None
+        if not verify_token(bearer or token, cfg.token):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing token")
+        if len(app_uid) != 16 or not app_uid.isalnum():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid app id")
+        entry = app_catalog.get(app_uid)
+        if entry is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="App not found")
+        png = get_app_icon_png(entry.id, entry.app_id)
+        if not png:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Icon unavailable")
+        return Response(content=png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/api/windows", dependencies=[Depends(require_auth)])
     def list_windows() -> dict[str, object]:
