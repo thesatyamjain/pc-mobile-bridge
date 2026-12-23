@@ -6,3 +6,9 @@ __pycache__/
 .bridge_token
 icon_cache/
 *.log
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example

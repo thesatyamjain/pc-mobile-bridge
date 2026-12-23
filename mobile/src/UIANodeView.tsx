@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Theme, UIANode } from "./types";
 
 interface Props {
@@ -10,6 +10,16 @@ interface Props {
 
 function InputControl({ node, theme, onAction }: Props) {
   const [draft, setDraft] = useState(node.value ?? "");
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused && node.value !== null && node.value !== undefined) {
+      setDraft(node.value);
+    }
+  }, [node.value, focused]);
+
+  const submit = () => onAction(node.id, "set_value", draft);
+
   return (
     <View style={styles.inputRowWrap}>
       {!!node.name && <Text style={[styles.label, { color: theme.ink2 }]}>{node.name}</Text>}
@@ -18,6 +28,10 @@ function InputControl({ node, theme, onAction }: Props) {
           style={[styles.input, { backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink }]}
           value={draft}
           onChangeText={setDraft}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onSubmitEditing={submit}
+          returnKeyType="done"
           placeholder={node.name || "Enter text"}
           placeholderTextColor={theme.ink2}
           secureTextEntry={node.is_password}
@@ -25,7 +39,7 @@ function InputControl({ node, theme, onAction }: Props) {
         />
         <Pressable
           disabled={!node.enabled}
-          onPress={() => onAction(node.id, "set_value", draft)}
+          onPress={submit}
           style={({ pressed }) => [
             styles.btn,
             { backgroundColor: theme.accent, borderColor: theme.accent, opacity: !node.enabled ? 0.45 : pressed ? 0.8 : 1 },
@@ -73,6 +87,22 @@ export function UIANodeView({ node, theme, onAction }: Props): React.ReactElemen
     return <InputControl node={node} theme={theme} onAction={onAction} />;
   }
 
+  if (node.kind === "select" || node.kind === "slider") {
+    const label = node.name || (node.kind === "select" ? "Select" : "Slider");
+    return (
+      <Pressable
+        disabled={!node.enabled}
+        onPress={() => onAction(node.id, "invoke")}
+        style={[styles.inlineRow, { backgroundColor: theme.muted, opacity: node.enabled ? 1 : 0.45 }]}
+      >
+        <Text style={[styles.bodyText, { color: theme.ink, flex: 1 }]} numberOfLines={1}>
+          {label}
+        </Text>
+        <Text style={[styles.label, { color: theme.accent }]}>{node.value ?? "Open"}</Text>
+      </Pressable>
+    );
+  }
+
   if (node.kind === "list_item") {
     return (
       <Pressable
@@ -100,6 +130,15 @@ export function UIANodeView({ node, theme, onAction }: Props): React.ReactElemen
     .filter(Boolean);
 
   if (rendered.length === 0) return null;
+
+  if (node.kind === "tab_bar") {
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabStrip}>
+        {rendered}
+      </ScrollView>
+    );
+  }
+
   if (rendered.length === 1 && node.kind === "container") return rendered[0] as React.ReactElement;
 
   return (
@@ -115,6 +154,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     gap: 10,
+  },
+  tabStrip: {
+    gap: 8,
+    paddingVertical: 2,
   },
   btn: {
     minHeight: 44,
@@ -143,7 +186,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 13,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   inputRowWrap: {
     gap: 6,

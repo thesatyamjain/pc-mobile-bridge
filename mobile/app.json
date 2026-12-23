@@ -8,11 +8,13 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.satyamjain.pcmobilebridge",
       "infoPlist": {
         "NSCameraUsageDescription": "Scan the pairing QR code displayed on your Windows PC."
       }
     },
     "android": {
+      "package": "com.satyamjain.pcmobilebridge",
       "adaptiveIcon": {
         "backgroundColor": "#0F766E",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -22,7 +24,7 @@
       "predictiveBackGestureEnabled": false,
       "permissions": ["android.permission.CAMERA"]
     },
-    "plugins": ["expo-camera"],
+    "plugins": ["expo-camera", "./plugins/withCleartext"],
     "web": {
       "favicon": "./assets/favicon.png"
     }

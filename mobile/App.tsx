@@ -4,7 +4,10 @@ import * as Haptics from "expo-haptics";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,11 +19,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { ErrorBoundary } from "./src/ErrorBoundary";
 import { UIANodeView } from "./src/UIANodeView";
 import { InstalledApp, Theme, UISnapshot, WindowInfo } from "./src/types";
 
 const STORAGE_URL_KEY = "pc_bridge_url";
 const STORAGE_TOKEN_KEY = "pc_bridge_token";
+const REQUEST_TIMEOUT_MS = 8000;
 const HUES = ["#0F766E", "#1D4ED8", "#4338CA", "#B45309", "#BE123C", "#15803D", "#6D28D9", "#0369A1"];
 
 function tileColor(name: string): string {
@@ -36,7 +41,16 @@ function initials(name: string): string {
   return (words[0][0] + words[1][0]).toUpperCase();
 }
 
-export default function App() {
+function isValidBridgeUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function BridgeApp() {
   const scheme = useColorScheme();
   const { width } = useWindowDimensions();
   const numCols = width >= 600 ? 6 : 4;
@@ -81,35 +95,61 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [snapshot, setSnapshot] = useState<UISnapshot | null>(null);
+  const [wsStatus, setWsStatus] = useState<"connected" | "reconnecting" | "disconnected">("disconnected");
+
   const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectDelayRef = useRef(1000);
+  const activeViewRef = useRef(view);
+  const selectedWindowRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    activeViewRef.current = view;
+  }, [view]);
 
   const closeWs = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
     if (wsRef.current) {
+      wsRef.current.onclose = null;
       wsRef.current.close();
       wsRef.current = null;
     }
+    setWsStatus("disconnected");
   }, []);
 
   const apiFetch = useCallback(
     async (path: string, options: RequestInit = {}, overrideUrl?: string, overrideToken?: string) => {
       const base = (overrideUrl ?? serverUrl).replace(/\/+$/, "");
       const tok = overrideToken ?? token;
-      const res = await fetch(`${base}${path}`, {
-        ...options,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${tok}`,
-          ...(options.headers || {}),
-        },
-      });
-      if (res.status === 401) {
-        closeWs();
-        setView("pair");
-        setError("Invalid or expired pairing token.");
-        throw new Error("Unauthorized");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        const res = await fetch(`${base}${path}`, {
+          ...options,
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tok}`,
+            ...(options.headers || {}),
+          },
+        });
+        if (res.status === 401) {
+          closeWs();
+          setView("pair");
+          setError("Invalid or expired pairing token.");
+          throw new Error("Unauthorized");
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } catch (e: any) {
+        if (e?.name === "AbortError") throw new Error("PC server timed out. Check Wi-Fi or Tailscale.");
+        throw e;
+      } finally {
+        clearTimeout(timer);
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
     },
     [serverUrl, token, closeWs]
   );
@@ -135,28 +175,21 @@ export default function App() {
     [apiFetch]
   );
 
-  useEffect(() => {
-    (async () => {
-      const savedUrl = await AsyncStorage.getItem(STORAGE_URL_KEY);
-      const savedTok = await AsyncStorage.getItem(STORAGE_TOKEN_KEY);
-      if (savedUrl && savedTok) {
-        setServerUrl(savedUrl);
-        setToken(savedTok);
-        loadDrawer(false, savedUrl, savedTok);
-      }
-    })();
-    return () => closeWs();
-  }, []);
-
   const connectWs = useCallback(
     (windowId?: string) => {
       closeWs();
+      selectedWindowRef.current = windowId;
       const wsBase = serverUrl.replace(/^http/i, "ws").replace(/\/+$/, "");
       const ws = new WebSocket(`${wsBase}/ws/ui?token=${encodeURIComponent(token)}`);
       wsRef.current = ws;
+
       ws.onopen = () => {
+        reconnectDelayRef.current = 1000;
+        setWsStatus("connected");
+        setError("");
         if (windowId) ws.send(JSON.stringify({ type: "select_window", window_id: windowId }));
       };
+
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.type === "snapshot") {
@@ -165,15 +198,70 @@ export default function App() {
           setError(msg.error || "Action failed");
         }
       };
+
+      ws.onerror = () => {
+        setWsStatus("reconnecting");
+      };
+
+      ws.onclose = (ev) => {
+        if (ev.code === 4001) {
+          setView("pair");
+          setError("Unauthorized token.");
+          setWsStatus("disconnected");
+          return;
+        }
+        if (activeViewRef.current === "ui") {
+          setWsStatus("reconnecting");
+          const delay = reconnectDelayRef.current;
+          reconnectDelayRef.current = Math.min(10000, delay * 2);
+          reconnectTimerRef.current = setTimeout(() => {
+            if (activeViewRef.current === "ui") connectWs(selectedWindowRef.current);
+          }, delay);
+        }
+      };
     },
     [serverUrl, token, closeWs]
   );
 
+  useEffect(() => {
+    (async () => {
+      const savedUrl = await AsyncStorage.getItem(STORAGE_URL_KEY);
+      const savedTok = await AsyncStorage.getItem(STORAGE_TOKEN_KEY);
+      if (savedUrl && savedTok && isValidBridgeUrl(savedUrl)) {
+        setServerUrl(savedUrl);
+        setToken(savedTok);
+        loadDrawer(false, savedUrl, savedTok);
+      }
+    })();
+    return () => closeWs();
+  }, []);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (scanning) {
+        setScanning(false);
+        return true;
+      }
+      if (view === "ui") {
+        closeWs();
+        setView("drawer");
+        loadDrawer(false);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [view, scanning, closeWs, loadDrawer]);
+
   const pairWith = async (urlVal: string, tokVal: string) => {
     const cleanUrl = urlVal.trim().replace(/\/+$/, "");
     const cleanTok = tokVal.trim();
-    if (!cleanUrl || !cleanTok) {
-      setError("Enter both PC URL and pairing token.");
+    if (!isValidBridgeUrl(cleanUrl)) {
+      setError("Enter a valid http:// or https:// PC URL.");
+      return;
+    }
+    if (!cleanTok) {
+      setError("Enter the pairing token.");
       return;
     }
     await AsyncStorage.setItem(STORAGE_URL_KEY, cleanUrl);
@@ -200,8 +288,12 @@ export default function App() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setSnapshot(null);
     setView("ui");
-    await apiFetch(`/api/windows/${winId}/focus`, { method: "POST" });
-    connectWs(winId);
+    try {
+      await apiFetch(`/api/windows/${winId}/focus`, { method: "POST" });
+      connectWs(winId);
+    } catch (e: any) {
+      setError(e?.message || "Could not focus window");
+    }
   };
 
   const sendAction = (nodeId: string, action: "invoke" | "toggle" | "set_value", value?: string) => {
@@ -232,211 +324,263 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={["top", "left", "right", "bottom"]}>
-        {view === "pair" && (
-          <View style={styles.pairWrap}>
-            {scanning ? (
-              <View style={styles.scannerBox}>
-                <CameraView
-                  style={StyleSheet.absoluteFill}
-                  barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                  onBarcodeScanned={({ data }) => {
-                    try {
-                      const parsed = JSON.parse(data);
-                      if (parsed.url && parsed.token) {
-                        setScanning(false);
-                        pairWith(parsed.url, parsed.token);
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          {view === "pair" && (
+            <View style={styles.pairWrap}>
+              {scanning ? (
+                <View style={styles.scannerBox}>
+                  <CameraView
+                    style={StyleSheet.absoluteFill}
+                    barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                    onBarcodeScanned={({ data }) => {
+                      try {
+                        const parsed = JSON.parse(data);
+                        if (parsed.url && parsed.token) {
+                          setScanning(false);
+                          pairWith(parsed.url, parsed.token);
+                        }
+                      } catch {
+                        // Ignore unrelated QR codes
                       }
-                    } catch {
-                      // Ignore non-bridge QR codes
-                    }
-                  }}
-                />
-                <Pressable style={[styles.btn, { backgroundColor: theme.surface, margin: 16 }]} onPress={() => setScanning(false)}>
-                  <Text style={{ color: theme.ink, fontWeight: "600" }}>Cancel Scan</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <Text style={[styles.h1, { color: theme.ink }]}>Pair with Windows PC</Text>
-                <Text style={[styles.muted, { color: theme.ink2 }]}>
-                  Scan the QR code from the PC Mobile Bridge app or enter the URL and token manually.
-                </Text>
-                <Pressable
-                  style={[styles.btn, { backgroundColor: theme.accent, borderColor: theme.accent }]}
-                  onPress={async () => {
-                    if (!permission?.granted) {
-                      const res = await requestPermission();
-                      if (!res.granted) {
-                        setError("Camera permission is required to scan the QR code.");
-                        return;
-                      }
-                    }
-                    setScanning(true);
-                  }}
-                >
-                  <Text style={{ color: theme.accentInk, fontWeight: "700" }}>Scan PC QR Code</Text>
-                </Pressable>
-                <TextInput
-                  style={[styles.input, { backgroundColor: theme.bg, borderColor: theme.border, color: theme.ink }]}
-                  value={serverUrl}
-                  onChangeText={setServerUrl}
-                  placeholder="http://192.168.x.x:8765"
-                  placeholderTextColor={theme.ink2}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <TextInput
-                  style={[styles.input, { backgroundColor: theme.bg, borderColor: theme.border, color: theme.ink }]}
-                  value={token}
-                  onChangeText={setToken}
-                  placeholder="Pairing token"
-                  placeholderTextColor={theme.ink2}
-                  secureTextEntry
-                  autoCapitalize="none"
-                />
-                {!!error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
-                <Pressable
-                  style={[styles.btn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                  onPress={() => pairWith(serverUrl, token)}
-                >
-                  <Text style={{ color: theme.ink, fontWeight: "600" }}>Connect Manually</Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        )}
-
-        {view === "drawer" && (
-          <View style={{ flex: 1 }}>
-            <View style={[styles.topbar, { borderBottomColor: theme.border }]}>
-              <Text style={[styles.title, { color: theme.ink }]}>PC Apps</Text>
-              <Pressable
-                style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                onPress={async () => {
-                  closeWs();
-                  await AsyncStorage.multiRemove([STORAGE_URL_KEY, STORAGE_TOKEN_KEY]);
-                  setView("pair");
-                }}
-              >
-                <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Unpair</Text>
-              </Pressable>
-            </View>
-            <View style={{ padding: 14, gap: 10 }}>
-              <TextInput
-                style={[styles.input, { backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink }]}
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search Windows apps..."
-                placeholderTextColor={theme.ink2}
-              />
-              {!!error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
-              {windows.length > 0 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                  {windows.map((w) => (
-                    <Pressable
-                      key={w.id}
-                      onPress={() => openWindow(w.id)}
-                      style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                    >
-                      <Text style={{ color: theme.ink, fontWeight: "500", fontSize: 13 }} numberOfLines={1}>
-                        {w.name}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              )}
-            </View>
-            <FlatList
-              key={numCols}
-              data={filteredApps}
-              numColumns={numCols}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 24 }}
-              refreshControl={<RefreshControl refreshing={loading} onRefresh={() => loadDrawer(true)} tintColor={theme.accent} />}
-              renderItem={({ item }) => (
-                <Pressable onPress={() => launchApp(item.id)} style={[styles.tile, { width: `${100 / numCols}%` }]}>
-                  <View style={[styles.tileIcon, { backgroundColor: tileColor(item.name) }]}>
-                    <Text style={styles.tileInitials}>{initials(item.name)}</Text>
-                  </View>
-                  <Text style={[styles.tileLabel, { color: theme.ink }]} numberOfLines={2}>
-                    {item.name}
-                  </Text>
-                </Pressable>
-              )}
-            />
-          </View>
-        )}
-
-        {view === "ui" && (
-          <View style={{ flex: 1 }}>
-            <View style={[styles.topbar, { borderBottomColor: theme.border }]}>
-              <Pressable
-                style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                onPress={() => {
-                  closeWs();
-                  setView("drawer");
-                  loadDrawer(false);
-                }}
-              >
-                <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Drawer</Text>
-              </Pressable>
-              <Text style={[styles.title, { color: theme.ink }]} numberOfLines={1}>
-                {snapshot?.window_title || "Connecting..."}
-              </Text>
-              <Pressable
-                style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                onPress={() => wsRef.current?.readyState === WebSocket.OPEN && wsRef.current.send(JSON.stringify({ type: "refresh" }))}
-              >
-                <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Sync</Text>
-              </Pressable>
-            </View>
-
-            <ScrollView contentContainerStyle={{ padding: 14, gap: 10, flexGrow: 1 }}>
-              {!!error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
-              {!snapshot ? (
-                <View style={{ padding: 24, alignItems: "center", gap: 10 }}>
-                  <ActivityIndicator color={theme.accent} />
-                  <Text style={{ color: theme.ink2 }}>Reading active Windows UI...</Text>
+                    }}
+                  />
+                  <Pressable style={[styles.btn, { backgroundColor: theme.surface, margin: 16 }]} onPress={() => setScanning(false)}>
+                    <Text style={{ color: theme.ink, fontWeight: "600" }}>Cancel Scan</Text>
+                  </Pressable>
                 </View>
-              ) : !snapshot.has_semantic_ui ? (
+              ) : (
                 <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                  <Text style={{ color: theme.ink, fontWeight: "700", fontSize: 16 }}>No native UI controls exposed</Text>
-                  <Text style={{ color: theme.ink2, lineHeight: 20 }}>
-                    This window uses custom/GPU rendering (or is elevated as Administrator) and does not expose Windows UI Automation controls without video streaming.
+                  <Text style={[styles.h1, { color: theme.ink }]}>Pair with Windows PC</Text>
+                  <Text style={[styles.muted, { color: theme.ink2 }]}>
+                    Scan the QR code from the PC Mobile Bridge app or enter the URL and token manually.
                   </Text>
+                  <Pressable
+                    style={[styles.btn, { backgroundColor: theme.accent, borderColor: theme.accent }]}
+                    onPress={async () => {
+                      if (!permission?.granted) {
+                        const res = await requestPermission();
+                        if (!res.granted) {
+                          setError("Camera permission is required to scan the QR code.");
+                          return;
+                        }
+                      }
+                      setScanning(true);
+                    }}
+                  >
+                    <Text style={{ color: theme.accentInk, fontWeight: "700" }}>Scan PC QR Code</Text>
+                  </Pressable>
+                  <TextInput
+                    style={[styles.input, { backgroundColor: theme.bg, borderColor: theme.border, color: theme.ink }]}
+                    value={serverUrl}
+                    onChangeText={setServerUrl}
+                    placeholder="http://192.168.x.x:8765"
+                    placeholderTextColor={theme.ink2}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                  />
+                  <TextInput
+                    style={[styles.input, { backgroundColor: theme.bg, borderColor: theme.border, color: theme.ink }]}
+                    value={token}
+                    onChangeText={setToken}
+                    placeholder="Pairing token"
+                    placeholderTextColor={theme.ink2}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                  {!!error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
+                  <Pressable
+                    disabled={loading}
+                    style={[styles.btn, { backgroundColor: theme.surface, borderColor: theme.border, opacity: loading ? 0.5 : 1 }]}
+                    onPress={() => pairWith(serverUrl, token)}
+                  >
+                    <Text style={{ color: theme.ink, fontWeight: "600" }}>{loading ? "Connecting..." : "Connect Manually"}</Text>
+                  </Pressable>
                 </View>
-              ) : snapshot.tree ? (
-                <UIANodeView node={snapshot.tree} theme={theme} onAction={sendAction} />
-              ) : null}
-            </ScrollView>
+              )}
+            </View>
+          )}
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={[styles.keybar, { borderTopColor: theme.border, backgroundColor: theme.bg }]}
-              contentContainerStyle={{ gap: 8, paddingHorizontal: 14, paddingVertical: 10 }}
-            >
-              {[
-                ["Enter", "{Enter}"],
-                ["Tab", "{Tab}"],
-                ["Back", "{Back}"],
-                ["Esc", "{Esc}"],
-                ["Up", "{Up}"],
-                ["Down", "{Down}"],
-              ].map(([label, code]) => (
+          {view === "drawer" && (
+            <View style={{ flex: 1 }}>
+              <View style={[styles.topbar, { borderBottomColor: theme.border }]}>
+                <Text style={[styles.title, { color: theme.ink }]}>PC Apps</Text>
                 <Pressable
-                  key={code}
-                  onPress={() => sendKey(code)}
                   style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  onPress={() => loadDrawer(true)}
                 >
-                  <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>{label}</Text>
+                  <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Refresh</Text>
                 </Pressable>
-              ))}
-            </ScrollView>
-          </View>
-        )}
+                <Pressable
+                  style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  onPress={async () => {
+                    closeWs();
+                    await AsyncStorage.multiRemove([STORAGE_URL_KEY, STORAGE_TOKEN_KEY]);
+                    setView("pair");
+                  }}
+                >
+                  <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Unpair</Text>
+                </Pressable>
+              </View>
+              <View style={{ padding: 14, gap: 10 }}>
+                <TextInput
+                  style={[styles.input, { backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink }]}
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Search Windows apps..."
+                  placeholderTextColor={theme.ink2}
+                  clearButtonMode="while-editing"
+                />
+                {!!error && (
+                  <View style={[styles.inlineErr, { borderColor: theme.danger }]}>
+                    <Text style={{ color: theme.danger, fontSize: 13, flex: 1 }}>{error}</Text>
+                    <Pressable onPress={() => loadDrawer(false)}>
+                      <Text style={{ color: theme.accent, fontWeight: "700", fontSize: 13 }}>Retry</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {windows.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {windows.map((w) => (
+                      <Pressable
+                        key={w.id}
+                        onPress={() => openWindow(w.id)}
+                        style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                      >
+                        <Text style={{ color: theme.ink, fontWeight: "500", fontSize: 13 }} numberOfLines={1}>
+                          {w.name}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+              <FlatList
+                key={numCols}
+                data={filteredApps}
+                numColumns={numCols}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 24, flexGrow: 1 }}
+                refreshControl={<RefreshControl refreshing={loading} onRefresh={() => loadDrawer(true)} tintColor={theme.accent} />}
+                ListEmptyComponent={
+                  !loading ? (
+                    <View style={{ padding: 32, alignItems: "center", gap: 12 }}>
+                      <Text style={{ color: theme.ink2, fontSize: 15 }}>No matching apps found.</Text>
+                      {!!search && (
+                        <Pressable
+                          onPress={() => setSearch("")}
+                          style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                        >
+                          <Text style={{ color: theme.ink, fontWeight: "600" }}>Clear search</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  ) : undefined
+                }
+                renderItem={({ item }) => (
+                  <Pressable onPress={() => launchApp(item.id)} style={[styles.tile, { width: `${100 / numCols}%` }]}>
+                    <View style={[styles.tileIcon, { backgroundColor: tileColor(item.name) }]}>
+                      <Text style={styles.tileInitials}>{initials(item.name)}</Text>
+                    </View>
+                    <Text style={[styles.tileLabel, { color: theme.ink }]} numberOfLines={2}>
+                      {item.name}
+                    </Text>
+                  </Pressable>
+                )}
+              />
+            </View>
+          )}
+
+          {view === "ui" && (
+            <View style={{ flex: 1 }}>
+              <View style={[styles.topbar, { borderBottomColor: theme.border }]}>
+                <Pressable
+                  style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  onPress={() => {
+                    closeWs();
+                    setView("drawer");
+                    loadDrawer(false);
+                  }}
+                >
+                  <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Drawer</Text>
+                </Pressable>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.title, { color: theme.ink }]} numberOfLines={1}>
+                    {snapshot?.window_title || "Connecting..."}
+                  </Text>
+                  {wsStatus === "reconnecting" && (
+                    <Text style={{ color: theme.danger, fontSize: 11 }}>Reconnecting to PC...</Text>
+                  )}
+                </View>
+                <Pressable
+                  style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  onPress={() => {
+                    if (wsRef.current?.readyState === WebSocket.OPEN) {
+                      wsRef.current.send(JSON.stringify({ type: "refresh" }));
+                    } else {
+                      connectWs(selectedWindowRef.current);
+                    }
+                  }}
+                >
+                  <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Sync</Text>
+                </Pressable>
+              </View>
+
+              <ScrollView contentContainerStyle={{ padding: 14, gap: 10, flexGrow: 1 }}>
+                {!!error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
+                {!snapshot ? (
+                  <View style={{ padding: 24, alignItems: "center", gap: 10 }}>
+                    <ActivityIndicator color={theme.accent} />
+                    <Text style={{ color: theme.ink2 }}>Reading active Windows UI...</Text>
+                  </View>
+                ) : !snapshot.has_semantic_ui ? (
+                  <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                    <Text style={{ color: theme.ink, fontWeight: "700", fontSize: 16 }}>No native UI controls exposed</Text>
+                    <Text style={{ color: theme.ink2, lineHeight: 20 }}>
+                      This window uses custom/GPU rendering (or runs as Administrator) and does not expose Windows UI Automation controls without video streaming.
+                    </Text>
+                  </View>
+                ) : snapshot.tree ? (
+                  <UIANodeView node={snapshot.tree} theme={theme} onAction={sendAction} />
+                ) : null}
+              </ScrollView>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={[styles.keybar, { borderTopColor: theme.border, backgroundColor: theme.bg }]}
+                contentContainerStyle={{ gap: 8, paddingHorizontal: 14, paddingVertical: 10 }}
+              >
+                {[
+                  ["Enter", "{Enter}"],
+                  ["Tab", "{Tab}"],
+                  ["Back", "{Back}"],
+                  ["Esc", "{Esc}"],
+                  ["Up", "{Up}"],
+                  ["Down", "{Down}"],
+                ].map(([label, code]) => (
+                  <Pressable
+                    key={code}
+                    onPress={() => sendKey(code)}
+                    style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  >
+                    <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>{label}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <BridgeApp />
+    </ErrorBoundary>
   );
 }
 
@@ -455,10 +599,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
-  title: { flex: 1, fontSize: 17, fontWeight: "700" },
+  title: { fontSize: 17, fontWeight: "700" },
   btn: { minHeight: 46, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
   smallBtn: { minHeight: 36, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
   input: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 15 },
+  inlineErr: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 10, padding: 10 },
   tile: { alignItems: "center", paddingVertical: 10, paddingHorizontal: 4, gap: 6 },
   tileIcon: { width: 54, height: 54, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   tileInitials: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
