@@ -59,8 +59,8 @@ jobs:
         run: |
           npx expo prebuild --platform android --non-interactive
           cd android
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../PCMobileBridge-android.apk
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../PCMobileBridge-android.apk
 
       - uses: actions/upload-artifact@v4
         with:
