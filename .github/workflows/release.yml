@@ -27,7 +27,7 @@ jobs:
 
       - name: Build Windows executable
         run: |
-          pyinstaller --onefile --windowed --name PCMobileBridge desktop_app.py
+          pyinstaller --onefile --windowed --name PCMobileBridge --add-data "web;web" --hidden-import pystray._win32 desktop_app.py
 
       - uses: actions/upload-artifact@v4
         with:
