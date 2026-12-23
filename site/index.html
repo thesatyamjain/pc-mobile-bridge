@@ -64,19 +64,23 @@
     .wrap {
       max-width: var(--measure);
       margin: 0 auto;
-      padding: 0 24px;
+      padding: 0 16px;
+    }
+
+    @media (min-width: 640px) {
+      .wrap { padding: 0 24px; }
     }
 
     header {
       border-bottom: 1px solid var(--border);
-      padding: 16px 0;
+      padding: 12px 0;
     }
 
     .nav {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 20px;
+      gap: 12px;
       flex-wrap: wrap;
     }
 
@@ -91,8 +95,12 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 24px;
+      gap: 16px;
       flex-wrap: wrap;
+    }
+
+    @media (min-width: 640px) {
+      .nav-links { gap: 24px; }
     }
 
     .nav-links a {
@@ -100,21 +108,23 @@
       text-decoration: none;
       font-size: 0.92rem;
       font-weight: 500;
+      padding: 8px 0;
       transition: color 140ms ease;
     }
     .nav-links a:hover { color: var(--ink); }
 
     .hero {
-      padding: 48px 0 56px;
+      padding: 32px 0 40px;
       border-bottom: 1px solid var(--border);
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 36px;
+      gap: 28px;
       align-items: center;
     }
 
     @media (min-width: 880px) {
       .hero {
+        padding: 48px 0 56px;
         grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
         gap: 48px;
         min-height: 600px;
@@ -146,6 +156,14 @@
       display: flex;
       gap: 12px;
       flex-wrap: wrap;
+    }
+
+    .actions .btn {
+      flex: 1 1 140px;
+    }
+
+    @media (min-width: 520px) {
+      .actions .btn { flex: 0 0 auto; }
     }
 
     .btn {
@@ -196,6 +214,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
       gap: 12px;
       border-bottom: 1px solid var(--border);
       padding-bottom: 12px;
@@ -223,6 +242,7 @@
       font-family: var(--font-sans);
       font-size: 0.84rem;
       font-weight: 600;
+      min-height: 36px;
       padding: 8px 12px;
       border-radius: 8px;
       cursor: pointer;
@@ -280,7 +300,11 @@
     }
 
     section {
-      padding: 64px 0 16px;
+      padding: 40px 0 12px;
+    }
+
+    @media (min-width: 780px) {
+      section { padding: 64px 0 16px; }
     }
 
     h2 {
@@ -306,13 +330,17 @@
       .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
     }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      background: var(--surface);
+    .table-wrap {
+      overflow-x: auto;
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      overflow: hidden;
+      background: var(--surface);
+    }
+
+    table {
+      width: 100%;
+      min-width: 480px;
+      border-collapse: collapse;
     }
 
     th, td {
@@ -335,14 +363,14 @@
 
     .arch-item {
       display: grid;
-      grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
-      gap: 16px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
       padding: 20px 0;
       border-bottom: 1px solid var(--border);
       align-items: baseline;
     }
-    @media (max-width: 640px) {
-      .arch-item { grid-template-columns: 1fr; gap: 8px; }
+    @media (min-width: 640px) {
+      .arch-item { grid-template-columns: minmax(0, 180px) minmax(0, 1fr); gap: 16px; }
     }
 
     .arch-name {
@@ -518,6 +546,7 @@
       <p class="section-lead">
         Remote desktop tools shrink wide monitors onto tall phones. Sending UI controls instead keeps text crisp and touch-sized.
       </p>
+      <div class="table-wrap">
       <table>
         <thead>
           <tr>
@@ -549,6 +578,7 @@
           </tr>
         </tbody>
       </table>
+      </div>
     </section>
 
     <section id="architecture">
