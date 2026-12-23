@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -80,11 +82,16 @@ class BridgeDesktopApp:
     def start_server(self) -> None:
         if self._server_thread and self._server_thread.is_alive():
             return
+        if sys.stdout is None:
+            sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        if sys.stderr is None:
+            sys.stderr = open(os.devnull, "w", encoding="utf-8")
         config = uvicorn.Config(
             fastapi_app,
             host=self.cfg.host,
             port=self.cfg.port,
             log_level="warning",
+            log_config=None,
         )
         self._server = uvicorn.Server(config)
         self._server_thread = threading.Thread(target=self._server.run, daemon=True)
