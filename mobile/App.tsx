@@ -278,7 +278,7 @@ function BridgeApp() {
     setView("ui");
     try {
       await apiFetch(`/api/apps/${appUid}/launch`, { method: "POST" });
-      setTimeout(() => connectWs(), 450);
+      setTimeout(() => connectWs(), 900);
     } catch (e: any) {
       setError(e?.message || "Launch failed");
     }
@@ -506,7 +506,7 @@ function BridgeApp() {
                 </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.title, { color: theme.ink }]} numberOfLines={1}>
-                    {snapshot?.window_title || "Connecting..."}
+                    {snapshot ? (snapshot.window_title || "Active Window") : "Connecting..."}
                   </Text>
                   {wsStatus === "reconnecting" && (
                     <Text style={{ color: theme.danger, fontSize: 11 }}>Reconnecting to PC...</Text>
