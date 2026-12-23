@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>PC Apps — Mobile UI Bridge</title>
+  <link rel="manifest" href="/web/manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f6f5f2;
+      --surface: #ffffff;
+      --surface-muted: #eeece7;
+      --ink: #17191c;
+      --ink-2: #525760;
+      --border: #dfdcd4;
+      --accent: #0f766e;
+      --accent-ink: #ffffff;
+      --danger: #b91c1c;
+      --shadow: 0 2px 10px rgba(23, 25, 28, 0.06);
+      --radius: 12px;
+      --font: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111315;
+        --surface: #191c20;
+        --surface-muted: #22262c;
+        --ink: #f1f3f5;
+        --ink-2: #9ba3ae;
+        --border: #2c3139;
+        --accent: #14b8a6;
+        --accent-ink: #081c1a;
+        --danger: #f87171;
+        --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      overflow-x: clip;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    ::selection { background: var(--accent); color: var(--accent-ink); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .shell {
+      max-width: 760px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .topbar h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 0.9rem;
+      font-weight: 600;
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 0.95rem;
+    }
+
+    .main { padding: 16px; flex: 1; }
+
+    /* Pairing screen */
+    .pair-box {
+      margin: 48px auto;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .pair-box h2 { margin: 0; font-size: 1.25rem; letter-spacing: -0.02em; }
+    .muted { color: var(--ink-2); font-size: 0.88rem; line-height: 1.45; }
+    .err { color: var(--danger); font-size: 0.86rem; font-weight: 500; }
+
+    /* Search + App Drawer */
+    .search-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .section-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-2);
+      margin: 18px 0 10px;
+      display: flex;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .win-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+    }
+
+    .drawer-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px 10px;
+    }
+    @media (min-width: 560px) {
+      .drawer-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    }
+
+    .app-tile {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      padding: 6px 4px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      text-align: center;
+      transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .app-tile:active { transform: scale(0.94); }
+
+    .app-icon {
+      width: 54px;
+      height: 54px;
+      border-radius: 15px;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 1.15rem;
+      color: #ffffff;
+      box-shadow: var(--shadow);
+      user-select: none;
+    }
+
+    .app-name {
+      font-size: 0.76rem;
+      font-weight: 500;
+      line-height: 1.25;
+      max-width: 100%;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: break-word;
+    }
+
+    /* Native Mobile UI Renderer */
+    .ui-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ui-group {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ui-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ui-inline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 44px;
+      padding: 6px 10px;
+      background: var(--surface-muted);
+      border-radius: 10px;
+    }
+
+    .ui-text {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      color: var(--ink);
+      overflow-wrap: break-word;
+    }
+
+    .ui-input-wrap {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .keybar {
+      position: sticky;
+      bottom: 0;
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .keybar .btn {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      min-height: 36px;
+      padding: 0 12px;
+      flex-shrink: 0;
+    }
+
+    .notice {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="shell"></div>
+
+  <script>
+    const state = {
+      token: localStorage.getItem("bridge_token") || "",
+      view: "pair", // pair | drawer | ui
+      apps: [],
+      windows: [],
+      search: "",
+      loadingApps: false,
+      error: "",
+      snapshot: null,
+      selectedWindowId: null,
+      ws: null,
+    };
+
+    const urlToken = new URLSearchParams(location.search).get("token");
+    if (urlToken) {
+      state.token = urlToken.trim();
+      localStorage.setItem("bridge_token", state.token);
+      history.replaceState({}, "", "/");
+    }
+
+    function tileColor(name) {
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+      const hues = [172, 210, 245, 25, 340, 145, 275, 195];
+      const h = hues[Math.abs(hash) % hues.length];
+      return `hsl(${h} 58% 36%)`;
+    }
+
+    function initials(name) {
+      const words = name.trim().split(/\s+/).filter(Boolean);
+      if (!words.length) return "?";
+      if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+      return (words[0][0] + words[1][0]).toUpperCase();
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${state.token}`,
+          ...(options.headers || {}),
+        },
+      });
+      if (res.status === 401) {
+        disconnectWs();
+        state.view = "pair";
+        state.error = "Invalid or expired pairing token.";
+        render();
+        throw new Error("Unauthorized");
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    async function loadDrawer(refresh = false) {
+      state.loadingApps = true;
+      state.error = "";
+      render();
+      try {
+        const [appsData, winData] = await Promise.all([
+          api(`/api/apps?refresh=${refresh ? "true" : "false"}&limit=400`),
+          api("/api/windows"),
+        ]);
+        state.apps = appsData.apps || [];
+        state.windows = winData.windows || [];
+        state.view = "drawer";
+      } catch (e) {
+        if (state.view !== "pair") state.error = e.message;
+      } finally {
+        state.loadingApps = false;
+        render();
+      }
+    }
+
+    async function launchApp(appUid) {
+      state.error = "";
+      try {
+        await api(`/api/apps/${appUid}/launch`, { method: "POST" });
+        state.selectedWindowId = null;
+        state.view = "ui";
+        render();
+        setTimeout(() => connectWs(), 450);
+      } catch (e) {
+        state.error = `Launch failed: ${e.message}`;
+        render();
+      }
+    }
+
+    async function openWindow(windowId) {
+      await api(`/api/windows/${windowId}/focus`, { method: "POST" });
+      state.selectedWindowId = windowId;
+      state.view = "ui";
+      render();
+      connectWs();
+    }
+
+    function disconnectWs() {
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+    }
+
+    function connectWs() {
+      disconnectWs();
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws/ui?token=${encodeURIComponent(state.token)}`);
+      state.ws = ws;
+      ws.onopen = () => {
+        if (state.selectedWindowId) {
+          ws.send(JSON.stringify({ type: "select_window", window_id: state.selectedWindowId }));
+        }
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "snapshot") {
+          state.snapshot = msg;
+          render();
+        } else if (msg.type === "action_result" && !msg.ok) {
+          state.error = msg.error || "Action failed";
+          render();
+        }
+      };
+      ws.onclose = (ev) => {
+        if (ev.code === 4001) {
+          state.view = "pair";
+          state.error = "Unauthorized token.";
+          render();
+        }
+      };
+    }
+
+    function sendAction(nodeId, action, value = null) {
+      state.error = "";
+      if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+        state.ws.send(JSON.stringify({ type: "action", node_id: nodeId, action, value }));
+      } else {
+        api("/api/ui/action", {
+          method: "POST",
+          body: JSON.stringify({ node_id: nodeId, action, value }),
+        });
+      }
+    }
+
+    function sendKey(key) {
+      if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+        state.ws.send(JSON.stringify({ type: "key", key }));
+      } else {
+        api("/api/ui/key", { method: "POST", body: JSON.stringify({ key }) });
+      }
+    }
+
+    function el(tag, attrs = {}, children = []) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "class") node.className = v;
+        else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+        else if (v !== undefined && v !== null) node.setAttribute(k, v);
+      }
+      for (const ch of (Array.isArray(children) ? children : [children])) {
+        if (ch === null || ch === undefined) continue;
+        node.appendChild(typeof ch === "string" ? document.createTextNode(ch) : ch);
+      }
+      return node;
+    }
+
+    function renderNode(node) {
+      if (!node) return null;
+      const { id, kind, name, enabled, value, checked, is_password, children } = node;
+
+      if (kind === "button" || kind === "menu_item" || kind === "tab" || kind === "link") {
+        if (!name) return null;
+        return el("button", {
+          class: "btn",
+          disabled: !enabled ? "" : null,
+          onclick: () => sendAction(id, "invoke"),
+        }, name);
+      }
+
+      if (kind === "checkbox" || kind === "radio") {
+        return el("div", { class: "ui-inline" }, [
+          el("span", { class: "ui-text" }, name || kind),
+          el("button", {
+            class: `btn ${checked ? "btn-primary" : ""}`,
+            disabled: !enabled ? "" : null,
+            onclick: () => sendAction(id, kind === "checkbox" ? "toggle" : "invoke"),
+          }, checked ? "On" : "Off"),
+        ]);
+      }
+
+      if (kind === "input" || kind === "textarea") {
+        const inputEl = el("input", {
+          class: "input",
+          type: is_password ? "password" : "text",
+          value: value ?? "",
+          placeholder: name || "Enter text",
+          disabled: !enabled ? "" : null,
+        });
+        const applyBtn = el("button", {
+          class: "btn btn-primary",
+          disabled: !enabled ? "" : null,
+          onclick: () => sendAction(id, "set_value", inputEl.value),
+        }, "Set");
+        return el("div", { class: "ui-row" }, [
+          name ? el("label", { class: "muted" }, name) : null,
+          el("div", { class: "ui-input-wrap" }, [inputEl, applyBtn]),
+        ]);
+      }
+
+      if (kind === "list_item") {
+        return el("button", {
+          class: "btn",
+          style: "justify-content: flex-start; text-align: left;",
+          disabled: !enabled ? "" : null,
+          onclick: () => sendAction(id, "invoke"),
+        }, name || "Item");
+      }
+
+      if (kind === "text") {
+        if (!name) return null;
+        return el("p", { class: "ui-text" }, name);
+      }
+
+      const renderedChildren = (children || []).map(renderNode).filter(Boolean);
+      if (!renderedChildren.length) return null;
+      if (renderedChildren.length === 1 && kind === "container") return renderedChildren[0];
+      return el("div", { class: "ui-group" }, renderedChildren);
+    }
+
+    function renderPair() {
+      const tokenInput = el("input", {
+        class: "input",
+        type: "password",
+        value: state.token,
+        placeholder: "Paste pairing token from PC terminal",
+      });
+      const connectBtn = el("button", {
+        class: "btn btn-primary",
+        onclick: () => {
+          state.token = tokenInput.value.trim();
+          localStorage.setItem("bridge_token", state.token);
+          loadDrawer();
+        },
+      }, "Connect to PC");
+
+      return el("main", { class: "main" }, [
+        el("div", { class: "pair-box" }, [
+          el("h2", {}, "Pair with Windows PC"),
+          el("p", { class: "muted" }, "Enter the pairing token shown in your PC server terminal to access your Windows app drawer."),
+          tokenInput,
+          state.error ? el("div", { class: "err" }, state.error) : null,
+          connectBtn,
+        ]),
+      ]);
+    }
+
+    function renderDrawer() {
+      const filtered = state.apps.filter((a) =>
+        !state.search || a.name.toLowerCase().includes(state.search.toLowerCase())
+      );
+
+      const searchInput = el("input", {
+        class: "input",
+        type: "search",
+        value: state.search,
+        placeholder: "Search installed Windows apps...",
+        oninput: (e) => {
+          state.search = e.target.value;
+          render();
+          const inp = document.querySelector('input[type="search"]');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        },
+      });
+
+      const topbar = el("header", { class: "topbar" }, [
+        el("h1", {}, "PC Apps"),
+        el("button", { class: "btn", onclick: () => loadDrawer(true) }, "Refresh"),
+        el("button", {
+          class: "btn",
+          onclick: () => {
+            disconnectWs();
+            localStorage.removeItem("bridge_token");
+            state.token = "";
+            state.view = "pair";
+            render();
+          },
+        }, "Unpair"),
+      ]);
+
+      const winSection = state.windows.length
+        ? [
+            el("div", { class: "section-label" }, [
+              el("span", {}, "Open Windows"),
+              el("span", {}, String(state.windows.length)),
+            ]),
+            el("div", { class: "win-strip" }, state.windows.map((w) =>
+              el("button", { class: "btn", onclick: () => openWindow(w.id) }, w.name)
+            )),
+          ]
+        : [];
+
+      const grid = state.loadingApps
+        ? el("p", { class: "muted" }, "Scanning Windows apps...")
+        : filtered.length
+          ? el("div", { class: "drawer-grid" }, filtered.map((app) =>
+              el("button", { class: "app-tile", onclick: () => launchApp(app.id) }, [
+                el("div", { class: "app-icon", style: `background:${tileColor(app.name)}` }, initials(app.name)),
+                el("span", { class: "app-name" }, app.name),
+              ])
+            ))
+          : el("p", { class: "muted" }, "No matching apps found.");
+
+      return [
+        topbar,
+        el("main", { class: "main" }, [
+          el("div", { class: "search-row" }, [searchInput]),
+          state.error ? el("div", { class: "err", style: "margin-bottom:10px;" }, state.error) : null,
+          ...winSection,
+          el("div", { class: "section-label" }, [
+            el("span", {}, "Installed Apps"),
+            el("span", {}, String(filtered.length)),
+          ]),
+          grid,
+        ]),
+      ];
+    }
+
+    function renderUi() {
+      const snap = state.snapshot;
+      const topbar = el("header", { class: "topbar" }, [
+        el("button", {
+          class: "btn",
+          onclick: () => {
+            disconnectWs();
+            state.view = "drawer";
+            loadDrawer();
+          },
+        }, "Drawer"),
+        el("h1", {}, (snap && snap.window_title) || "Connecting..."),
+        el("button", {
+          class: "btn",
+          onclick: () => state.ws && state.ws.readyState === WebSocket.OPEN && state.ws.send(JSON.stringify({ type: "refresh" })),
+        }, "Sync"),
+      ]);
+
+      let bodyContent;
+      if (!snap) {
+        bodyContent = el("p", { class: "muted" }, "Reading active Windows UI...");
+      } else if (!snap.has_semantic_ui) {
+        bodyContent = el("div", { class: "notice" }, [
+          el("strong", {}, "No native UI controls exposed"),
+          el("p", { class: "muted" }, "This window appears to use custom/GPU rendering (or is elevated as Administrator) and does not expose Windows UI Automation controls without video streaming."),
+        ]);
+      } else {
+        const treeEl = renderNode(snap.tree);
+        bodyContent = el("div", { class: "ui-stack" }, [
+          snap.truncated ? el("div", { class: "muted" }, `Showing first ${snap.node_count} controls.`) : null,
+          treeEl || el("p", { class: "muted" }, "No interactive controls visible."),
+        ]);
+      }
+
+      const keybar = el("footer", { class: "keybar" }, [
+        ["Enter", "{Enter}"],
+        ["Tab", "{Tab}"],
+        ["Back", "{Back}"],
+        ["Esc", "{Esc}"],
+        ["Up", "{Up}"],
+        ["Down", "{Down}"],
+      ].map(([label, code]) => el("button", { class: "btn", onclick: () => sendKey(code) }, label)));
+
+      return [
+        topbar,
+        el("main", { class: "main" }, [
+          state.error ? el("div", { class: "err", style: "margin-bottom:10px;" }, state.error) : null,
+          bodyContent,
+        ]),
+        keybar,
+      ];
+    }
+
+    function render() {
+      const root = document.getElementById("app");
+      root.innerHTML = "";
+      let nodes;
+      if (state.view === "pair") nodes = renderPair();
+      else if (state.view === "drawer") nodes = renderDrawer();
+      else nodes = renderUi();
+      for (const n of (Array.isArray(nodes) ? nodes : [nodes])) {
+        if (n) root.appendChild(n);
+      }
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/web/sw.js").catch(() => {});
+    }
+
+    if (state.token) loadDrawer();
+    else render();
+  </script>
+</body>
+</html>

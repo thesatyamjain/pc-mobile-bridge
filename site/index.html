@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PC Mobile Bridge — Native Mobile UI for Windows Apps</title>
+  <meta name="description" content="Run Windows-installed apps on your phone or tablet with a native, responsive mobile UI — without video streaming.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f6f5f2;
+      --surface: #ffffff;
+      --surface-muted: #eeece7;
+      --ink: #17191c;
+      --ink-2: #525760;
+      --border: #dfdcd4;
+      --accent: #0f766e;
+      --accent-ink: #ffffff;
+      --shadow: 0 2px 14px rgba(23, 25, 28, 0.06);
+      --sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      --serif: "Instrument Serif", Georgia, serif;
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111315;
+        --surface: #191c20;
+        --surface-muted: #22262c;
+        --ink: #f1f3f5;
+        --ink-2: #9ba3ae;
+        --border: #2c3139;
+        --accent: #14b8a6;
+        --accent-ink: #081c1a;
+        --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow-x: clip;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.55;
+    }
+
+    ::selection { background: var(--accent); color: var(--accent-ink); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 16px 0;
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      font-size: 0.9rem;
+    }
+
+    .nav-links a {
+      color: var(--ink-2);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .nav-links a:hover { color: var(--ink); }
+
+    .hero {
+      padding: 64px 0 48px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-weight: 400;
+      font-size: clamp(2.5rem, 6vw, 4.2rem);
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      margin: 0 0 18px;
+      max-width: 18ch;
+      overflow-wrap: break-word;
+    }
+
+    .lead {
+      font-size: 1.1rem;
+      color: var(--ink-2);
+      max-width: 62ch;
+      margin: 0 0 28px;
+    }
+
+    .cta-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.92rem;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    section {
+      padding: 56px 0 24px;
+    }
+
+    h2 {
+      font-size: 1.55rem;
+      letter-spacing: -0.025em;
+      margin: 0 0 12px;
+    }
+
+    .sub {
+      color: var(--ink-2);
+      max-width: 68ch;
+      margin: 0 0 28px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    @media (min-width: 720px) {
+      .grid-2 { grid-template-columns: 1.15fr 0.85fr; }
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    @media (min-width: 720px) {
+      .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .panel h3 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      letter-spacing: -0.015em;
+    }
+
+    .panel p {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: 0.92rem;
+    }
+
+    .step-num {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: var(--accent);
+      font-weight: 500;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    pre {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.83rem;
+      line-height: 1.5;
+      margin: 12px 0 0;
+    }
+
+    .compare {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+    .compare th, .compare td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .compare th { color: var(--ink-2); font-weight: 600; font-size: 0.82rem; }
+
+    footer {
+      margin-top: 56px;
+      border-top: 1px solid var(--border);
+      padding: 24px 0 40px;
+      color: var(--ink-2);
+      font-size: 0.86rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    footer a { color: var(--ink); text-decoration: none; font-weight: 500; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#">PC Mobile Bridge</a>
+      <nav class="nav-links">
+        <a href="#why">Why</a>
+        <a href="#how">How it works</a>
+        <a href="#download">Download</a>
+        <a href="#setup">Setup</a>
+        <a href="https://github.com/thesatyamjain/pc-mobile-bridge" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1>Windows apps on your phone, without video streaming.</h1>
+      <p class="lead">
+        PC Mobile Bridge turns your Windows desktop into a semantic UI server. Browse your installed Windows apps in a mobile App Drawer, launch any app, and control its real buttons, inputs, toggles, and lists in a responsive mobile layout.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/thesatyamjain/pc-mobile-bridge/releases/latest" target="_blank" rel="noopener">Download Apps (Releases)</a>
+        <a class="btn" href="#setup">Read Setup Procedure</a>
+      </div>
+    </section>
+
+    <section id="why">
+      <h2>What is this &amp; why build it?</h2>
+      <p class="sub">
+        Traditional remote desktop tools stream compressed video frames of a 16:9 desktop onto a small 9:16 phone screen. Text becomes tiny, buttons require pinch-to-zoom, and bandwidth is wasted on pixels.
+      </p>
+      <div class="panel">
+        <table class="compare">
+          <thead>
+            <tr>
+              <th>Aspect</th>
+              <th>Video Streaming (RDP / AnyDesk)</th>
+              <th>PC Mobile Bridge (Semantic UI)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>What is sent</td>
+              <td>Full screen video pixels</td>
+              <td>Structured UI control tree (JSON)</td>
+            </tr>
+            <tr>
+              <td>Phone layout</td>
+              <td>Shrunk desktop screen</td>
+              <td>Native responsive mobile widgets</td>
+            </tr>
+            <tr>
+              <td>App launching</td>
+              <td>Navigate Windows Start Menu manually</td>
+              <td>Mobile App Drawer with instant search</td>
+            </tr>
+            <tr>
+              <td>Best suited for</td>
+              <td>Games, Photoshop, GPU canvas apps</td>
+              <td>Standard Win32, WPF, WinUI, UWP apps</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="how">
+      <h2>How it works under the hood</h2>
+      <p class="sub">
+        A lightweight local server runs on your Windows PC and pairs securely with the native mobile app over your Wi-Fi or Tailscale network.
+      </p>
+      <div class="grid-3">
+        <div class="panel">
+          <span class="step-num">01 / DISCOVERY</span>
+          <h3>Windows App Drawer</h3>
+          <p>Queries Windows <code>Get-StartApps</code> to list installed Win32 and UWP apps. Launching uses an allowlisted App ID via <code>explorer.exe shell:AppsFolder</code> — never arbitrary shell commands.</p>
+        </div>
+        <div class="panel">
+          <span class="step-num">02 / UIA BRIDGE</span>
+          <h3>Semantic UI Tree</h3>
+          <p>A dedicated STA COM worker thread reads the active window via Windows UI Automation (bounded by max depth and node limits) and streams controls over an authenticated WebSocket.</p>
+        </div>
+        <div class="panel">
+          <span class="step-num">03 / NATIVE CLIENT</span>
+          <h3>Mobile &amp; Tablet UI</h3>
+          <p>The Expo React Native app (or built-in PWA) renders native buttons, switches, text inputs, and lists with haptic feedback and sends tap/type actions back to the PC.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <h2>Download native apps</h2>
+      <p class="sub">
+        Pre-built binaries are published on GitHub Releases. You can also run both apps directly from source.
+      </p>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Windows PC App (Server + Tray)</h3>
+          <p>Includes the FastAPI UIA bridge server, QR pairing code, and Windows System Tray controller.</p>
+          <div class="cta-row" style="margin-top: 14px;">
+            <a class="btn btn-primary" href="https://github.com/thesatyamjain/pc-mobile-bridge/releases/latest" target="_blank" rel="noopener">Download PCMobileBridge.exe</a>
+          </div>
+          <pre>git clone https://github.com/thesatyamjain/pc-mobile-bridge
+cd pc-mobile-bridge
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+.\.venv\Scripts\python desktop_app.py</pre>
+        </div>
+        <div class="panel">
+          <h3>Mobile App (Android &amp; iOS)</h3>
+          <p>Native Expo React Native client with QR scanner, App Drawer, Light/Dark mode, and haptic controls.</p>
+          <div class="cta-row" style="margin-top: 14px;">
+            <a class="btn btn-primary" href="https://github.com/thesatyamjain/pc-mobile-bridge/releases/latest" target="_blank" rel="noopener">Download Android APK</a>
+          </div>
+          <pre>cd mobile
+npm install
+npx expo start
+# Scan QR with Expo Go on Android or iOS</pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="setup">
+      <h2>Setup procedure</h2>
+      <div class="grid-3">
+        <div class="panel">
+          <span class="step-num">STEP 1</span>
+          <h3>Start PC Bridge</h3>
+          <p>Run <code>PCMobileBridge.exe</code> (or <code>desktop_app.py</code>) on Windows. Allow port <code>8765</code> on Private networks if Windows Firewall prompts. A QR code appears immediately.</p>
+        </div>
+        <div class="panel">
+          <span class="step-num">STEP 2</span>
+          <h3>Pair Mobile App</h3>
+          <p>Make sure your phone and PC are on the same Wi-Fi (or connected via Tailscale). Open the mobile app, tap <strong>Scan PC QR Code</strong>, and point it at the PC window.</p>
+        </div>
+        <div class="panel">
+          <span class="step-num">STEP 3</span>
+          <h3>Launch &amp; Control</h3>
+          <p>Pick any app from your Windows App Drawer. Standard apps open as responsive mobile controls; custom-drawn GPU apps will show a clear notice.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>PC Mobile Bridge — Open Source</span>
+      <a href="https://github.com/thesatyamjain/pc-mobile-bridge" target="_blank" rel="noopener">github.com/thesatyamjain/pc-mobile-bridge</a>
+    </footer>
+  </main>
+</body>
+</html>

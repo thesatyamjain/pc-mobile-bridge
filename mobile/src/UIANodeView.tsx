@@ -1,0 +1,164 @@
+import React, { useState } from "react";
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Theme, UIANode } from "./types";
+
+interface Props {
+  node: UIANode;
+  theme: Theme;
+  onAction: (nodeId: string, action: "invoke" | "toggle" | "set_value", value?: string) => void;
+}
+
+function InputControl({ node, theme, onAction }: Props) {
+  const [draft, setDraft] = useState(node.value ?? "");
+  return (
+    <View style={styles.inputRowWrap}>
+      {!!node.name && <Text style={[styles.label, { color: theme.ink2 }]}>{node.name}</Text>}
+      <View style={styles.inputRow}>
+        <TextInput
+          style={[styles.input, { backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink }]}
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={node.name || "Enter text"}
+          placeholderTextColor={theme.ink2}
+          secureTextEntry={node.is_password}
+          editable={node.enabled}
+        />
+        <Pressable
+          disabled={!node.enabled}
+          onPress={() => onAction(node.id, "set_value", draft)}
+          style={({ pressed }) => [
+            styles.btn,
+            { backgroundColor: theme.accent, borderColor: theme.accent, opacity: !node.enabled ? 0.45 : pressed ? 0.8 : 1 },
+          ]}
+        >
+          <Text style={[styles.btnText, { color: theme.accentInk }]}>Set</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+export function UIANodeView({ node, theme, onAction }: Props): React.ReactElement | null {
+  if (node.kind === "button" || node.kind === "menu_item" || node.kind === "tab" || node.kind === "link") {
+    if (!node.name) return null;
+    return (
+      <Pressable
+        disabled={!node.enabled}
+        onPress={() => onAction(node.id, "invoke")}
+        style={({ pressed }) => [
+          styles.btn,
+          { backgroundColor: theme.surface, borderColor: theme.border, opacity: !node.enabled ? 0.45 : pressed ? 0.75 : 1 },
+        ]}
+      >
+        <Text style={[styles.btnText, { color: theme.ink }]}>{node.name}</Text>
+      </Pressable>
+    );
+  }
+
+  if (node.kind === "checkbox" || node.kind === "radio") {
+    return (
+      <View style={[styles.inlineRow, { backgroundColor: theme.muted }]}>
+        <Text style={[styles.bodyText, { color: theme.ink, flex: 1 }]}>{node.name || node.kind}</Text>
+        <Switch
+          disabled={!node.enabled}
+          value={Boolean(node.checked)}
+          onValueChange={() => onAction(node.id, node.kind === "checkbox" ? "toggle" : "invoke")}
+          trackColor={{ false: theme.border, true: theme.accent }}
+        />
+      </View>
+    );
+  }
+
+  if (node.kind === "input" || node.kind === "textarea") {
+    return <InputControl node={node} theme={theme} onAction={onAction} />;
+  }
+
+  if (node.kind === "list_item") {
+    return (
+      <Pressable
+        disabled={!node.enabled}
+        onPress={() => onAction(node.id, "invoke")}
+        style={({ pressed }) => [
+          styles.btn,
+          { justifyContent: "flex-start", backgroundColor: theme.surface, borderColor: theme.border, opacity: !node.enabled ? 0.45 : pressed ? 0.75 : 1 },
+        ]}
+      >
+        <Text style={[styles.btnText, { color: theme.ink }]} numberOfLines={2}>
+          {node.name || "Item"}
+        </Text>
+      </Pressable>
+    );
+  }
+
+  if (node.kind === "text") {
+    if (!node.name) return null;
+    return <Text style={[styles.bodyText, { color: theme.ink }]}>{node.name}</Text>;
+  }
+
+  const rendered = node.children
+    .map((child) => <UIANodeView key={child.id} node={child} theme={theme} onAction={onAction} />)
+    .filter(Boolean);
+
+  if (rendered.length === 0) return null;
+  if (rendered.length === 1 && node.kind === "container") return rendered[0] as React.ReactElement;
+
+  return (
+    <View style={[styles.group, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      {rendered}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  group: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+  },
+  btn: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnText: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  inlineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  bodyText: {
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  inputRowWrap: {
+    gap: 6,
+  },
+  inputRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+  },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    fontSize: 15,
+  },
+});

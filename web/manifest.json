@@ -1,0 +1,9 @@
+{
+  "name": "PC Mobile Bridge",
+  "short_name": "PC Apps",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#0f766e",
+  "icons": []
+}
