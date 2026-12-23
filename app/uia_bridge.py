@@ -169,7 +169,14 @@ class UIABridge:
 
             target = self._window_refs.get(window_id) if window_id else None
             if target is None:
-                target = auto.GetForegroundWindow()
+                fg = auto.GetForegroundWindow()
+                if fg is not None and (fg.Name or "").strip():
+                    target = fg
+                else:
+                    for ch in auto.GetRootControl().GetChildren():
+                        if ch.ControlTypeName == "WindowControl" and not ch.IsOffscreen and (ch.Name or "").strip():
+                            target = ch
+                            break
             if target is None:
                 return {
                     "window_title": "",
