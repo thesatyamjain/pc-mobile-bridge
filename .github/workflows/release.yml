@@ -75,11 +75,11 @@ jobs:
         with:
           path: artifacts
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name == 'main' && format('v0.1.{0}', github.run_number) || github.ref_name }}
-          generate_release_notes: true
-          files: |
-            artifacts/windows-exe/PCMobileBridge.exe
-            artifacts/android-apk/PCMobileBridge-android.apk
+      - name: Version and create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name == 'main' && format('v0.1.{0}', github.run_number) || github.ref_name }}
+        run: |
+          mv artifacts/windows-exe/PCMobileBridge.exe "artifacts/PCMobileBridge-${TAG}.exe"
+          mv artifacts/android-apk/PCMobileBridge-android.apk "artifacts/PCMobileBridge-${TAG}-android.apk"
+          gh release create "$TAG" "artifacts/PCMobileBridge-${TAG}.exe" "artifacts/PCMobileBridge-${TAG}-android.apk" --generate-release-notes --title "$TAG"
