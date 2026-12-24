@@ -145,3 +145,13 @@ def test_app_icon_auth_and_validation() -> None:
     assert client.get("/api/apps/0123456789abcdef/icon").status_code == 401
     assert client.get("/api/apps/bad/icon?token=test-secret-token-123").status_code == 400
     assert client.get("/api/apps/ffffffffffffffff/icon?token=test-secret-token-123").status_code == 404
+
+
+def test_devices_status_tracks_authenticated_client() -> None:
+    client, _, _ = _client()
+    hdr = {"Authorization": "Bearer test-secret-token-123", "User-Agent": "okhttp/4.12.0"}
+    assert client.get("/api/devices").status_code == 401
+    assert client.get("/api/apps", headers=hdr).status_code == 200
+    devs = client.get("/api/devices", headers=hdr).json()["devices"]
+    assert len(devs) == 1
+    assert devs[0]["device"] == "Android"
