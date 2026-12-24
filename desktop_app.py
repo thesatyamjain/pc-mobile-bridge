@@ -283,6 +283,7 @@ class BridgeDesktopApp:
             fastapi_app,
             host=self.cfg.host,
             port=self.cfg.port,
+            ws="websockets",
             log_level="warning",
             log_config=None,
         )
