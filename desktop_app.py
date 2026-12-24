@@ -11,7 +11,6 @@ import threading
 import tkinter as tk
 import webbrowser
 import winreg
-from tkinter import messagebox
 
 import pystray
 import qrcode
@@ -50,7 +49,7 @@ def _apply_windows_titlebar_theme(hwnd: int, dark: bool) -> None:
 def _make_tray_icon() -> Image.Image:
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle((4, 4, 60, 60), radius=14, fill=(15, 118, 110, 255))
+    draw.rounded_rectangle((4, 4, 60, 60), radius=14, fill=(29, 78, 216, 255))
     draw.rounded_rectangle((14, 16, 50, 42), radius=5, outline=(255, 255, 255, 255), width=3)
     draw.rectangle((25, 46, 39, 50), fill=(255, 255, 255, 255))
     return img
@@ -62,36 +61,40 @@ def _is_port_in_use(port: int) -> bool:
 
 
 class BridgeDesktopApp:
-    """Modern Windows control window + System Tray controller."""
+    """Windows 11 control window + System Tray controller."""
 
     def __init__(self) -> None:
         _enable_dpi_awareness()
         self.dark = _is_windows_dark_mode()
         self.palette = (
             {
-                "bg": "#181A1F",
-                "card": "#22252C",
-                "border": "#303540",
-                "ink": "#F3F4F6",
-                "muted": "#9CA3AF",
-                "accent": "#14B8A6",
-                "accent_ink": "#071B18",
-                "btn": "#2B2F38",
-                "btn_hover": "#363B46",
+                "bg": "#0D0E11",
+                "card": "#16181D",
+                "muted": "#1F2229",
+                "border": "#292D36",
+                "ink": "#F3F3F1",
+                "ink2": "#989BA4",
+                "accent": "#60A5FA",
+                "accent_hover": "#93C5FD",
+                "accent_ink": "#091324",
+                "btn": "#1F2229",
+                "btn_hover": "#2A2E38",
                 "ok": "#34D399",
                 "warn": "#F87171",
             }
             if self.dark
             else {
-                "bg": "#F3F4F6",
+                "bg": "#FAF9F6",
                 "card": "#FFFFFF",
-                "border": "#E5E7EB",
-                "ink": "#111827",
-                "muted": "#6B7280",
-                "accent": "#0F766E",
+                "muted": "#F1EFEA",
+                "border": "#E2DFD7",
+                "ink": "#141413",
+                "ink2": "#575651",
+                "accent": "#1D4ED8",
+                "accent_hover": "#1E40AF",
                 "accent_ink": "#FFFFFF",
-                "btn": "#E5E7EB",
-                "btn_hover": "#D1D5DB",
+                "btn": "#F1EFEA",
+                "btn_hover": "#E5E2DA",
                 "ok": "#059669",
                 "warn": "#DC2626",
             }
@@ -106,6 +109,7 @@ class BridgeDesktopApp:
         self._server: uvicorn.Server | None = None
         self._server_thread: threading.Thread | None = None
         self._tray: pystray.Icon | None = None
+        self._toast_after_id: str | None = None
 
         self.root = tk.Tk()
         self.root.title("PC Mobile Bridge")
@@ -119,7 +123,7 @@ class BridgeDesktopApp:
 
         self._build_ui()
         self.root.update_idletasks()
-        w, h = 420, 660
+        w, h = 424, 668
         x = (self.root.winfo_screenwidth() - w) // 2
         y = (self.root.winfo_screenheight() - h) // 2
         self.root.geometry(f"{w}x{h}+{x}+{y}")
@@ -138,11 +142,12 @@ class BridgeDesktopApp:
         text: str,
         command: object,
         primary: bool = False,
+        subtle: bool = False,
     ) -> tk.Button:
         p = self.palette
-        bg = p["accent"] if primary else p["btn"]
-        fg = p["accent_ink"] if primary else p["ink"]
-        hover_bg = bg if primary else p["btn_hover"]
+        bg = p["accent"] if primary else (p["bg"] if subtle else p["btn"])
+        fg = p["accent_ink"] if primary else (p["ink2"] if subtle else p["ink"])
+        hover_bg = p["accent_hover"] if primary else p["btn_hover"]
         btn = tk.Button(
             parent,
             text=text,
@@ -154,18 +159,17 @@ class BridgeDesktopApp:
             relief="flat",
             bd=0,
             padx=14,
-            pady=9,
+            pady=10,
             font=("Segoe UI", 9, "bold" if primary else "normal"),
             cursor="hand2",
         )
-        if not primary:
-            btn.bind("<Enter>", lambda _e: btn.configure(bg=hover_bg))
-            btn.bind("<Leave>", lambda _e: btn.configure(bg=bg))
+        btn.bind("<Enter>", lambda _e: btn.configure(bg=hover_bg))
+        btn.bind("<Leave>", lambda _e: btn.configure(bg=bg))
         return btn
 
     def _build_ui(self) -> None:
         p = self.palette
-        outer = tk.Frame(self.root, bg=p["bg"], padx=22, pady=20)
+        outer = tk.Frame(self.root, bg=p["bg"], padx=24, pady=22)
         outer.pack(fill="both", expand=True)
 
         # Header
@@ -182,81 +186,105 @@ class BridgeDesktopApp:
         self.status_lbl = tk.Label(
             head,
             text="Starting...",
-            bg=p["bg"],
-            fg=p["muted"],
-            font=("Segoe UI", 9, "bold"),
+            bg=p["muted"],
+            fg=p["ink2"],
+            padx=10,
+            pady=4,
+            font=("Segoe UI", 8, "bold"),
         )
-        self.status_lbl.pack(side="right", pady=4)
+        self.status_lbl.pack(side="right", pady=2)
 
         tk.Label(
             outer,
-            text="Pair your phone to run Windows apps with native mobile controls.",
+            text="Run Windows apps natively on your phone without video streaming.",
             bg=p["bg"],
-            fg=p["muted"],
+            fg=p["ink2"],
             font=("Segoe UI", 9),
             anchor="w",
-        ).pack(fill="x", pady=(2, 14))
+        ).pack(fill="x", pady=(4, 16))
 
-        # QR Card
+        # Pairing Card
         card = tk.Frame(
             outer,
             bg=p["card"],
             highlightbackground=p["border"],
             highlightthickness=1,
-            padx=18,
-            pady=18,
+            padx=20,
+            pady=20,
         )
         card.pack(fill="x")
 
         qr = qrcode.QRCode(box_size=6, border=2)
         qr.add_data(self.pair_payload)
         qr.make(fit=True)
-        qr_img = qr.make_image(fill_color="#111827", back_color="#FFFFFF").convert("RGB")
+        qr_img = qr.make_image(fill_color="#141413", back_color="#FFFFFF").convert("RGB")
         self._qr_photo = ImageTk.PhotoImage(qr_img)
 
-        qr_frame = tk.Frame(card, bg="#FFFFFF", padx=8, pady=8)
+        qr_frame = tk.Frame(card, bg="#FFFFFF", padx=10, pady=10)
         qr_frame.pack()
         tk.Label(qr_frame, image=self._qr_photo, bg="#FFFFFF").pack()
 
         tk.Label(
             card,
-            text="Scan in the PC Apps mobile app",
+            text="Scan in PC Apps mobile client",
             bg=p["card"],
-            fg=p["muted"],
+            fg=p["ink2"],
             font=("Segoe UI", 9),
-        ).pack(pady=(12, 4))
+        ).pack(pady=(12, 6))
 
         url_box = tk.Entry(
             card,
             justify="center",
-            bg=p["bg"],
+            bg=p["muted"],
             fg=p["ink"],
-            readonlybackground=p["bg"],
+            readonlybackground=p["muted"],
             relief="flat",
             font=("Consolas", 10),
         )
         url_box.insert(0, self.base_url)
         url_box.configure(state="readonly")
-        url_box.pack(fill="x", ipady=6, pady=(2, 10))
+        url_box.pack(fill="x", ipady=8, pady=(0, 10))
 
         copy_row = tk.Frame(card, bg=p["card"])
         copy_row.pack(fill="x")
         self._flat_btn(copy_row, "Copy URL", self.copy_url).pack(side="left", expand=True, fill="x", padx=(0, 5))
         self._flat_btn(copy_row, "Copy Token", self.copy_token).pack(side="left", expand=True, fill="x", padx=(5, 0))
 
-        self.devices_lbl = tk.Label(
+        # Live Device Status Card
+        dev_card = tk.Frame(
             outer,
-            text="Devices: waiting for connection...",
-            bg=p["bg"],
-            fg=p["muted"],
+            bg=p["card"],
+            highlightbackground=p["border"],
+            highlightthickness=1,
+            padx=14,
+            pady=10,
+        )
+        dev_card.pack(fill="x", pady=(12, 0))
+
+        self.devices_lbl = tk.Label(
+            dev_card,
+            text="Devices: none connected",
+            bg=p["card"],
+            fg=p["ink2"],
             font=("Segoe UI", 9),
             anchor="w",
         )
-        self.devices_lbl.pack(fill="x", pady=(12, 0))
+        self.devices_lbl.pack(fill="x")
 
-        # Server & App Controls
+        # Inline toast feedback
+        self.toast_lbl = tk.Label(
+            outer,
+            text="",
+            bg=p["bg"],
+            fg=p["accent"],
+            font=("Segoe UI", 8, "bold"),
+            anchor="w",
+        )
+        self.toast_lbl.pack(fill="x", pady=(8, 0))
+
+        # Action Controls
         ctrl_row = tk.Frame(outer, bg=p["bg"])
-        ctrl_row.pack(fill="x", pady=(14, 0))
+        ctrl_row.pack(fill="x", pady=(8, 0))
         self.toggle_btn = self._flat_btn(ctrl_row, "Stop Server", self.toggle_server, primary=True)
         self.toggle_btn.pack(side="left", expand=True, fill="x", padx=(0, 5))
         self._flat_btn(ctrl_row, "Open Web App", lambda: webbrowser.open(self.browser_url)).pack(
@@ -264,15 +292,25 @@ class BridgeDesktopApp:
         )
 
         footer = tk.Frame(outer, bg=p["bg"])
-        footer.pack(fill="x", pady=(10, 0))
-        self._flat_btn(footer, "Minimize to Tray", self.hide_to_tray).pack(side="left", expand=True, fill="x", padx=(0, 5))
-        self._flat_btn(footer, "Quit", self.quit_app).pack(side="left", expand=True, fill="x", padx=(5, 0))
+        footer.pack(fill="x", pady=(8, 0))
+        self._flat_btn(footer, "Minimize to Tray", self.hide_to_tray, subtle=True).pack(
+            side="left", expand=True, fill="x", padx=(0, 5)
+        )
+        self._flat_btn(footer, "Quit", self.quit_app, subtle=True).pack(
+            side="left", expand=True, fill="x", padx=(5, 0)
+        )
+
+    def _show_toast(self, message: str) -> None:
+        if self._toast_after_id is not None:
+            self.root.after_cancel(self._toast_after_id)
+        self.toast_lbl.configure(text=message)
+        self._toast_after_id = self.root.after(2200, lambda: self.toast_lbl.configure(text=""))
 
     def start_server(self) -> None:
         if self._server_thread and self._server_thread.is_alive():
             return
         if _is_port_in_use(self.cfg.port):
-            self.status_lbl.configure(text=f"Port {self.cfg.port} in use", fg=self.palette["warn"])
+            self.status_lbl.configure(text=f"Port {self.cfg.port} busy", fg=self.palette["warn"])
             self.toggle_btn.configure(text="Retry Start")
             return
         if sys.stdout is None:
@@ -308,12 +346,12 @@ class BridgeDesktopApp:
     def copy_url(self) -> None:
         self.root.clipboard_clear()
         self.root.clipboard_append(self.base_url)
-        messagebox.showinfo("Copied", f"Server URL copied:\n{self.base_url}")
+        self._show_toast("Server URL copied to clipboard")
 
     def copy_token(self) -> None:
         self.root.clipboard_clear()
         self.root.clipboard_append(self.cfg.token)
-        messagebox.showinfo("Copied", "Pairing token copied to clipboard.")
+        self._show_toast("Pairing token copied to clipboard")
 
     def hide_to_tray(self) -> None:
         self.root.withdraw()
@@ -335,12 +373,12 @@ class BridgeDesktopApp:
             getter = getattr(fastapi_app.state, "get_devices", None)
             devs = getter() if callable(getter) else []
             if not devs:
-                self.devices_lbl.configure(text="Devices: none connected", fg=self.palette["muted"])
+                self.devices_lbl.configure(text="Devices: none connected", fg=self.palette["ink2"])
             else:
                 summary = ", ".join(
-                    f"{d['ip']} ({d['device']}{', live' if d['live'] else ''})" for d in devs[:3]
+                    f"{d['ip']} ({d['device']}{', live' if d['live'] else ''})" for d in devs[:2]
                 )
-                extra = f" +{len(devs) - 3}" if len(devs) > 3 else ""
+                extra = f" +{len(devs) - 2}" if len(devs) > 2 else ""
                 self.devices_lbl.configure(
                     text=f"Devices ({len(devs)}): {summary}{extra}",
                     fg=self.palette["ok"],
