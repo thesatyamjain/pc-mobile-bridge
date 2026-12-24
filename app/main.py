@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -49,6 +51,43 @@ def create_app(
     cfg = settings or get_settings()
     app_catalog = catalog or AppCatalog()
     uia = bridge or UIABridge(TreeBounds(max_depth=cfg.uia_max_depth, max_nodes=cfg.uia_max_nodes))
+    devices_lock = threading.Lock()
+    devices: dict[str, dict[str, object]] = {}
+
+    def _device_label(ua: str | None) -> str:
+        text = (ua or "").lower()
+        if "okhttp" in text or "expo" in text or "android" in text:
+            return "Android"
+        if "iphone" in text or "ipad" in text or "cfnetwork" in text:
+            return "iOS"
+        if "mozilla" in text or "chrome" in text or "safari" in text:
+            return "Browser"
+        return "Client"
+
+    def _touch_device(ip: str, ua: str | None, ws_delta: int = 0) -> None:
+        now = time.time()
+        with devices_lock:
+            entry = devices.get(ip) or {"ip": ip, "device": _device_label(ua), "ws_count": 0, "last_seen": now}
+            entry["device"] = _device_label(ua) if ua else entry["device"]
+            entry["ws_count"] = max(0, int(entry["ws_count"]) + ws_delta)
+            entry["last_seen"] = now
+            devices[ip] = entry
+
+    def get_connected_devices(ttl_s: float = 300.0) -> list[dict[str, object]]:
+        now = time.time()
+        with devices_lock:
+            active = [
+                {
+                    "ip": d["ip"],
+                    "device": d["device"],
+                    "live": int(d["ws_count"]) > 0,
+                    "last_seen": d["last_seen"],
+                }
+                for d in devices.values()
+                if int(d["ws_count"]) > 0 or (now - float(d["last_seen"])) <= ttl_s
+            ]
+        active.sort(key=lambda d: (not bool(d["live"]), -float(d["last_seen"])))
+        return active
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -62,17 +101,36 @@ def create_app(
             uia.close()
 
     app = FastAPI(title="PC-to-Mobile Native UI Bridge", version="1.0.0", lifespan=lifespan)
+    app.state.get_devices = get_connected_devices
 
-    def require_auth(authorization: str | None = Header(default=None)) -> None:
+    def require_auth(
+        authorization: str | None = Header(default=None),
+        user_agent: str | None = Header(default=None),
+        x_forwarded_for: str | None = Header(default=None),
+    ) -> None:
         token = None
         if authorization and authorization.startswith("Bearer "):
             token = authorization[7:].strip()
         if not verify_token(token, cfg.token):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing token")
+        if x_forwarded_for:
+            _touch_device(x_forwarded_for.split(",")[0].strip(), user_agent)
+
+    @app.middleware("http")
+    async def track_authed_clients(request, call_next):
+        resp = await call_next(request)
+        if request.url.path.startswith("/api/") and request.url.path != "/api/health" and resp.status_code < 400:
+            ip = request.client.host if request.client else "unknown"
+            _touch_device(ip, request.headers.get("user-agent"))
+        return resp
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/devices", dependencies=[Depends(require_auth)])
+    def list_devices() -> dict[str, object]:
+        return {"devices": get_connected_devices()}
 
     @app.get("/api/apps", dependencies=[Depends(require_auth)])
     def list_apps(
@@ -149,6 +207,9 @@ def create_app(
             await websocket.close(code=4001, reason="Unauthorized")
             return
         await websocket.accept()
+        client_ip = websocket.client.host if websocket.client else "unknown"
+        ua = websocket.headers.get("user-agent")
+        _touch_device(client_ip, ua, ws_delta=1)
         last_payload = ""
         poll_s = cfg.uia_poll_interval_ms / 1000.0
         selected_window: str | None = None
@@ -193,6 +254,7 @@ def create_app(
         except WebSocketDisconnect:
             pass
         finally:
+            _touch_device(client_ip, ua, ws_delta=-1)
             recv_task.cancel()
 
     @app.get("/", include_in_schema=False)
