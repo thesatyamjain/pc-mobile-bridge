@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Theme, UIANode } from "./types";
 
 interface Props {
@@ -25,7 +25,14 @@ function InputControl({ node, theme, onAction }: Props) {
       {!!node.name && <Text style={[styles.label, { color: theme.ink2 }]}>{node.name}</Text>}
       <View style={styles.inputRow}>
         <TextInput
-          style={[styles.input, { backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink }]}
+          style={[
+            styles.input,
+            {
+              backgroundColor: theme.muted,
+              borderColor: focused ? theme.accent : "transparent",
+              color: theme.ink,
+            },
+          ]}
           value={draft}
           onChangeText={setDraft}
           onFocus={() => setFocused(true)}
@@ -41,8 +48,11 @@ function InputControl({ node, theme, onAction }: Props) {
           disabled={!node.enabled}
           onPress={submit}
           style={({ pressed }) => [
-            styles.btn,
-            { backgroundColor: theme.accent, borderColor: theme.accent, opacity: !node.enabled ? 0.45 : pressed ? 0.8 : 1 },
+            styles.primaryBtn,
+            {
+              backgroundColor: theme.accent,
+              opacity: !node.enabled ? 0.4 : pressed ? 0.82 : 1,
+            },
           ]}
         >
           <Text style={[styles.btnText, { color: theme.accentInk }]}>Set</Text>
@@ -61,10 +71,15 @@ export function UIANodeView({ node, theme, onAction }: Props): React.ReactElemen
         onPress={() => onAction(node.id, "invoke")}
         style={({ pressed }) => [
           styles.btn,
-          { backgroundColor: theme.surface, borderColor: theme.border, opacity: !node.enabled ? 0.45 : pressed ? 0.75 : 1 },
+          {
+            backgroundColor: theme.muted,
+            opacity: !node.enabled ? 0.4 : pressed ? 0.72 : 1,
+          },
         ]}
       >
-        <Text style={[styles.btnText, { color: theme.ink }]}>{node.name}</Text>
+        <Text style={[styles.btnText, { color: theme.ink }]} numberOfLines={1}>
+          {node.name}
+        </Text>
       </Pressable>
     );
   }
@@ -72,12 +87,15 @@ export function UIANodeView({ node, theme, onAction }: Props): React.ReactElemen
   if (node.kind === "checkbox" || node.kind === "radio") {
     return (
       <View style={[styles.inlineRow, { backgroundColor: theme.muted }]}>
-        <Text style={[styles.bodyText, { color: theme.ink, flex: 1 }]}>{node.name || node.kind}</Text>
+        <Text style={[styles.bodyText, { color: theme.ink, flex: 1 }]} numberOfLines={2}>
+          {node.name || node.kind}
+        </Text>
         <Switch
           disabled={!node.enabled}
           value={Boolean(node.checked)}
           onValueChange={() => onAction(node.id, node.kind === "checkbox" ? "toggle" : "invoke")}
           trackColor={{ false: theme.border, true: theme.accent }}
+          thumbColor={Platform.OS === "android" ? "#FFFFFF" : undefined}
         />
       </View>
     );
@@ -93,7 +111,10 @@ export function UIANodeView({ node, theme, onAction }: Props): React.ReactElemen
       <Pressable
         disabled={!node.enabled}
         onPress={() => onAction(node.id, "invoke")}
-        style={[styles.inlineRow, { backgroundColor: theme.muted, opacity: node.enabled ? 1 : 0.45 }]}
+        style={({ pressed }) => [
+          styles.inlineRow,
+          { backgroundColor: theme.muted, opacity: !node.enabled ? 0.4 : pressed ? 0.75 : 1 },
+        ]}
       >
         <Text style={[styles.bodyText, { color: theme.ink, flex: 1 }]} numberOfLines={1}>
           {label}
@@ -109,8 +130,8 @@ export function UIANodeView({ node, theme, onAction }: Props): React.ReactElemen
         disabled={!node.enabled}
         onPress={() => onAction(node.id, "invoke")}
         style={({ pressed }) => [
-          styles.btn,
-          { justifyContent: "flex-start", backgroundColor: theme.surface, borderColor: theme.border, opacity: !node.enabled ? 0.45 : pressed ? 0.75 : 1 },
+          styles.listRow,
+          { backgroundColor: theme.muted, opacity: !node.enabled ? 0.4 : pressed ? 0.75 : 1 },
         ]}
       >
         <Text style={[styles.btnText, { color: theme.ink }]} numberOfLines={2}>
@@ -141,17 +162,12 @@ export function UIANodeView({ node, theme, onAction }: Props): React.ReactElemen
 
   if (rendered.length === 1 && node.kind === "container") return rendered[0] as React.ReactElement;
 
-  return (
-    <View style={[styles.group, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      {rendered}
-    </View>
-  );
+  return <View style={[styles.group, { backgroundColor: theme.surface }]}>{rendered}</View>;
 }
 
 const styles = StyleSheet.create({
   group: {
-    borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 12,
     gap: 10,
   },
@@ -161,24 +177,38 @@ const styles = StyleSheet.create({
   },
   btn: {
     minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1,
+    paddingHorizontal: 16,
+    borderRadius: 11,
     alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryBtn: {
+    minHeight: 44,
+    paddingHorizontal: 18,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  listRow: {
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 11,
     justifyContent: "center",
   },
   btnText: {
     fontSize: 15,
     fontWeight: "600",
+    letterSpacing: -0.2,
   },
   inlineRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 11,
   },
   bodyText: {
     fontSize: 15,
@@ -199,9 +229,9 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minHeight: 44,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderWidth: 1.5,
+    borderRadius: 11,
+    paddingHorizontal: 14,
     fontSize: 15,
   },
 });
