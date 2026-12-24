@@ -169,8 +169,9 @@ class UIABridge:
 
             target = self._window_refs.get(window_id) if window_id else None
             if target is None:
-                fg = auto.GetForegroundWindow()
-                if fg is not None and (fg.Name or "").strip():
+                fg_hwnd = auto.GetForegroundWindow()
+                fg = auto.ControlFromHandle(fg_hwnd) if fg_hwnd else None
+                if fg is not None and (getattr(fg, "Name", "") or "").strip():
                     target = fg
                 else:
                     for ch in auto.GetRootControl().GetChildren():
@@ -340,7 +341,8 @@ class UIABridge:
         def _impl() -> dict[str, Any]:
             import uiautomation as auto
 
-            win = auto.GetForegroundWindow()
+            fg_hwnd = auto.GetForegroundWindow()
+            win = auto.ControlFromHandle(fg_hwnd) if fg_hwnd else None
             if win is None:
                 return {"ok": False, "error": "No active window."}
             win.SendKeys(key, waitTime=0.05)
