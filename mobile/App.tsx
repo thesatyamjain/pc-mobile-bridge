@@ -8,6 +8,7 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -128,6 +129,7 @@ function BridgeApp() {
   const [apps, setApps] = useState<InstalledApp[]>([]);
   const [windows, setWindows] = useState<WindowInfo[]>([]);
   const [search, setSearch] = useState("");
+  const [openFolder, setOpenFolder] = useState<{ name: string; apps: InstalledApp[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [snapshot, setSnapshot] = useState<UISnapshot | null>(null);
@@ -380,6 +382,32 @@ function BridgeApp() {
     [apps, search]
   );
 
+  type DrawerEntry =
+    | { kind: "app"; key: string; name: string; app: InstalledApp }
+    | { kind: "folder"; key: string; name: string; apps: InstalledApp[] };
+
+  const drawerEntries = useMemo<DrawerEntry[]>(() => {
+    if (search.trim()) {
+      return filteredApps.map((a) => ({ kind: "app", key: a.id, name: a.name, app: a }));
+    }
+    const folderMap = new Map<string, InstalledApp[]>();
+    const entries: DrawerEntry[] = [];
+    for (const a of apps) {
+      if (a.folder) {
+        const list = folderMap.get(a.folder) || [];
+        list.push(a);
+        folderMap.set(a.folder, list);
+      } else {
+        entries.push({ kind: "app", key: a.id, name: a.name, app: a });
+      }
+    }
+    for (const [name, list] of folderMap.entries()) {
+      entries.push({ kind: "folder", key: `folder:${name}`, name, apps: list });
+    }
+    entries.sort((x, y) => x.name.localeCompare(y.name));
+    return entries;
+  }, [apps, filteredApps, search]);
+
   return (
     <SafeAreaProvider>
       <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]} edges={["top", "left", "right", "bottom"]}>
@@ -552,9 +580,9 @@ function BridgeApp() {
 
               <FlatList
                 key={numCols}
-                data={filteredApps}
+                data={drawerEntries}
                 numColumns={numCols}
-                keyExtractor={(item) => item.id}
+                keyExtractor={(item) => item.key}
                 contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 28, flexGrow: 1 }}
                 refreshControl={
                   <RefreshControl refreshing={loading} onRefresh={() => loadDrawer(true)} tintColor={theme.accent} />
@@ -574,21 +602,91 @@ function BridgeApp() {
                     </View>
                   ) : undefined
                 }
-                renderItem={({ item }) => (
-                  <Pressable
-                    onPress={() => launchApp(item.id)}
-                    style={({ pressed }) => [
-                      styles.tile,
-                      { width: `${100 / numCols}%`, opacity: pressed ? 0.7 : 1 },
-                    ]}
-                  >
-                    <AppIconTile app={item} baseUrl={serverUrl} token={token} surfaceBg={theme.surface} />
-                    <Text style={[styles.tileLabel, { color: theme.ink }]} numberOfLines={2}>
-                      {item.name}
-                    </Text>
-                  </Pressable>
-                )}
+                renderItem={({ item }) =>
+                  item.kind === "folder" ? (
+                    <Pressable
+                      onPress={() => setOpenFolder({ name: item.name, apps: item.apps })}
+                      style={({ pressed }) => [
+                        styles.tile,
+                        { width: `${100 / numCols}%`, opacity: pressed ? 0.7 : 1 },
+                      ]}
+                    >
+                      <View style={[styles.folderIcon, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                        {item.apps.slice(0, 4).map((sub) => (
+                          <Image
+                            key={sub.id}
+                            source={{
+                              uri: `${serverUrl.replace(/\/+$/, "")}/api/apps/${sub.id}/icon`,
+                              headers: { Authorization: `Bearer ${token}` },
+                            }}
+                            style={styles.folderMiniImg}
+                            resizeMode="contain"
+                          />
+                        ))}
+                      </View>
+                      <Text style={[styles.tileLabel, { color: theme.ink }]} numberOfLines={2}>
+                        {item.name}
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      onPress={() => launchApp(item.app.id)}
+                      style={({ pressed }) => [
+                        styles.tile,
+                        { width: `${100 / numCols}%`, opacity: pressed ? 0.7 : 1 },
+                      ]}
+                    >
+                      <AppIconTile app={item.app} baseUrl={serverUrl} token={token} surfaceBg={theme.surface} />
+                      <Text style={[styles.tileLabel, { color: theme.ink }]} numberOfLines={2}>
+                        {item.name}
+                      </Text>
+                    </Pressable>
+                  )
+                }
               />
+
+              <Modal
+                visible={openFolder !== null}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setOpenFolder(null)}
+              >
+                <Pressable style={styles.modalBackdrop} onPress={() => setOpenFolder(null)}>
+                  <Pressable
+                    style={[styles.folderModal, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                    onPress={(e) => e.stopPropagation()}
+                  >
+                    <View style={styles.folderModalHead}>
+                      <Text style={[styles.h1, { color: theme.ink, fontSize: 18, flex: 1 }]} numberOfLines={1}>
+                        {openFolder?.name}
+                      </Text>
+                      <Pressable
+                        onPress={() => setOpenFolder(null)}
+                        style={[styles.pillBtn, { backgroundColor: theme.muted }]}
+                      >
+                        <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Close</Text>
+                      </Pressable>
+                    </View>
+                    <ScrollView contentContainerStyle={styles.folderGrid}>
+                      {(openFolder?.apps || []).map((sub) => (
+                        <Pressable
+                          key={sub.id}
+                          onPress={() => {
+                            setOpenFolder(null);
+                            launchApp(sub.id);
+                          }}
+                          style={({ pressed }) => [styles.tile, { width: "33.33%", opacity: pressed ? 0.7 : 1 }]}
+                        >
+                          <AppIconTile app={sub} baseUrl={serverUrl} token={token} surfaceBg={theme.muted} />
+                          <Text style={[styles.tileLabel, { color: theme.ink }]} numberOfLines={2}>
+                            {sub.name}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  </Pressable>
+                </Pressable>
+              </Modal>
             </View>
           )}
 
@@ -732,6 +830,41 @@ const styles = StyleSheet.create({
   tileIcon: { width: 56, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   tileIconWrap: { width: 56, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   tileImg: { width: 42, height: 42 },
+  folderIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 6,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  folderMiniImg: { width: 19, height: 19 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  folderModal: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 18,
+    maxHeight: "75%",
+    gap: 14,
+  },
+  folderModalHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  folderGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
   tileInitials: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
   tileLabel: { fontSize: 12, fontWeight: "500", textAlign: "center", lineHeight: 16 },
   keybar: { maxHeight: 58, borderTopWidth: 1 },
