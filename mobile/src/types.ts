@@ -35,6 +35,7 @@ export interface UIANode {
   value: string | null;
   checked: boolean | null;
   is_password: boolean;
+  rect?: [number, number, number, number] | null;
   children: UIANode[];
 }
 
