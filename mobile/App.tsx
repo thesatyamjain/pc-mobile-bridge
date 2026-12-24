@@ -188,6 +188,29 @@ function BridgeApp() {
     [serverUrl, token, closeWs]
   );
 
+  useEffect(() => {
+    if (view !== "ui" || wsStatus === "connected") return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const q = selectedWindowRef.current ? `?window_id=${encodeURIComponent(selectedWindowRef.current)}` : "";
+        const snap = await apiFetch(`/api/ui/snapshot${q}`);
+        if (!cancelled) {
+          setSnapshot(snap);
+          setError("");
+        }
+      } catch {
+        // WS reconnect loop will keep trying
+      }
+    };
+    poll();
+    const id = setInterval(poll, 1200);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [view, wsStatus, apiFetch]);
+
   const loadDrawer = useCallback(
     async (refresh = false, overrideUrl?: string, overrideToken?: string) => {
       setLoading(true);
