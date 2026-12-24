@@ -162,7 +162,52 @@ export function UIANodeView({ node, theme, onAction }: Props): React.ReactElemen
 
   if (rendered.length === 1 && node.kind === "container") return rendered[0] as React.ReactElement;
 
-  return <View style={[styles.group, { backgroundColor: theme.surface }]}>{rendered}</View>;
+  // Group sibling nodes that share the same horizontal row on PC into a responsive mobile row.
+  const rows: Array<{ key: string; items: Array<{ node: UIANode; el: React.ReactElement }> }> = [];
+  const visiblePairs: Array<{ node: UIANode; el: React.ReactElement }> = [];
+  for (const child of node.children) {
+    const el = <UIANodeView key={child.id} node={child} theme={theme} onAction={onAction} />;
+    if (el) visiblePairs.push({ node: child, el });
+  }
+
+  const ROW_TOLERANCE_PX = 18;
+  for (const pair of visiblePairs) {
+    const r = pair.node.rect;
+    const cy = r ? (r[1] + r[3]) / 2 : null;
+    const last = rows[rows.length - 1];
+    const lastR = last?.items[0]?.node.rect;
+    const lastCy = lastR ? (lastR[1] + lastR[3]) / 2 : null;
+    if (
+      last &&
+      cy !== null &&
+      lastCy !== null &&
+      Math.abs(cy - lastCy) <= ROW_TOLERANCE_PX &&
+      pair.node.kind !== "container" &&
+      last.items[0].node.kind !== "container"
+    ) {
+      last.items.push(pair);
+    } else {
+      rows.push({ key: pair.node.id, items: [pair] });
+    }
+  }
+
+  return (
+    <View style={[styles.group, { backgroundColor: theme.surface }]}>
+      {rows.map((row) =>
+        row.items.length > 1 ? (
+          <View key={row.key} style={styles.spatialRow}>
+            {row.items.map((item) => (
+              <View key={item.node.id} style={styles.spatialCell}>
+                {item.el}
+              </View>
+            ))}
+          </View>
+        ) : (
+          <React.Fragment key={row.key}>{row.items[0].el}</React.Fragment>
+        )
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -170,6 +215,15 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 12,
     gap: 10,
+  },
+  spatialRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  spatialCell: {
+    flex: 1,
+    minWidth: 64,
   },
   tabStrip: {
     gap: 8,
