@@ -6,6 +6,10 @@ on:
       - "v*"
   workflow_dispatch:
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -18,10 +22,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
 
       - name: Install dependencies and run tests
         run: |
-          python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
           python -m pytest -v
 
@@ -33,6 +38,7 @@ jobs:
         with:
           name: windows-exe
           path: dist/PCMobileBridge.exe
+          retention-days: 1
 
   build-android:
     runs-on: ubuntu-latest
@@ -41,17 +47,21 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: mobile/package-lock.json
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Install mobile dependencies and type-check
         working-directory: mobile
         run: |
-          npm ci
+          npm ci --prefer-offline
           npx tsc --noEmit
 
       - name: Prebuild and assemble Android APK
@@ -59,13 +69,14 @@ jobs:
         run: |
           npx expo prebuild --platform android --non-interactive
           cd android
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease --no-daemon --max-workers=4
           cp app/build/outputs/apk/release/app-release.apk ../PCMobileBridge-android.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: mobile/PCMobileBridge-android.apk
+          retention-days: 1
 
   release:
     needs: [build-windows, build-android]
