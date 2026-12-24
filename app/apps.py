@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 
@@ -16,12 +18,14 @@ class InstalledApp:
     id: str
     name: str
     app_id: str
+    folder: str | None = None
 
-    def to_public_dict(self) -> dict[str, str]:
+    def to_public_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "name": self.name,
             "app_id": self.app_id,
+            "folder": self.folder,
         }
 
 
@@ -31,6 +35,25 @@ def _make_id(app_id: str) -> str:
 
 def _is_safe_app_id(app_id: str) -> bool:
     return bool(app_id) and not any(ord(c) < 32 for c in app_id)
+
+
+def _scan_start_menu_folders() -> dict[str, str]:
+    """Map shortcut stem (casefolded) -> top-level Start Menu folder name."""
+    roots = [
+        Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft/Windows/Start Menu/Programs",
+        Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+    ]
+    folders: dict[str, str] = {}
+    for root in roots:
+        if not root.exists():
+            continue
+        for path in root.rglob("*"):
+            if path.suffix.lower() not in (".lnk", ".url"):
+                continue
+            rel = path.relative_to(root)
+            if len(rel.parts) > 1:
+                folders.setdefault(path.stem.casefold(), rel.parts[0])
+    return folders
 
 
 def query_windows_start_apps(timeout_s: float = 8.0) -> list[InstalledApp]:
@@ -60,6 +83,7 @@ def query_windows_start_apps(timeout_s: float = 8.0) -> list[InstalledApp]:
     if not isinstance(raw, list):
         return []
 
+    folder_map = _scan_start_menu_folders()
     seen: set[str] = set()
     apps: list[InstalledApp] = []
     for item in raw:
@@ -73,7 +97,7 @@ def query_windows_start_apps(timeout_s: float = 8.0) -> list[InstalledApp]:
         if uid in seen:
             continue
         seen.add(uid)
-        apps.append(InstalledApp(id=uid, name=name, app_id=app_id))
+        apps.append(InstalledApp(id=uid, name=name, app_id=app_id, folder=folder_map.get(name.casefold())))
 
     apps.sort(key=lambda a: a.name.casefold())
     return apps
