@@ -119,7 +119,7 @@ class BridgeDesktopApp:
 
         self._build_ui()
         self.root.update_idletasks()
-        w, h = 420, 620
+        w, h = 420, 660
         x = (self.root.winfo_screenwidth() - w) // 2
         y = (self.root.winfo_screenheight() - h) // 2
         self.root.geometry(f"{w}x{h}+{x}+{y}")
@@ -130,6 +130,7 @@ class BridgeDesktopApp:
 
         self.start_server()
         self._start_tray()
+        self.root.after(1500, self._refresh_devices)
 
     def _flat_btn(
         self,
@@ -243,6 +244,16 @@ class BridgeDesktopApp:
         self._flat_btn(copy_row, "Copy URL", self.copy_url).pack(side="left", expand=True, fill="x", padx=(0, 5))
         self._flat_btn(copy_row, "Copy Token", self.copy_token).pack(side="left", expand=True, fill="x", padx=(5, 0))
 
+        self.devices_lbl = tk.Label(
+            outer,
+            text="Devices: waiting for connection...",
+            bg=p["bg"],
+            fg=p["muted"],
+            font=("Segoe UI", 9),
+            anchor="w",
+        )
+        self.devices_lbl.pack(fill="x", pady=(12, 0))
+
         # Server & App Controls
         ctrl_row = tk.Frame(outer, bg=p["bg"])
         ctrl_row.pack(fill="x", pady=(14, 0))
@@ -317,6 +328,24 @@ class BridgeDesktopApp:
         )
         self._tray = pystray.Icon("pc-mobile-bridge", _make_tray_icon(), "PC Mobile Bridge", menu)
         threading.Thread(target=self._tray.run, daemon=True).start()
+
+    def _refresh_devices(self) -> None:
+        try:
+            getter = getattr(fastapi_app.state, "get_devices", None)
+            devs = getter() if callable(getter) else []
+            if not devs:
+                self.devices_lbl.configure(text="Devices: none connected", fg=self.palette["muted"])
+            else:
+                summary = ", ".join(
+                    f"{d['ip']} ({d['device']}{', live' if d['live'] else ''})" for d in devs[:3]
+                )
+                extra = f" +{len(devs) - 3}" if len(devs) > 3 else ""
+                self.devices_lbl.configure(
+                    text=f"Devices ({len(devs)}): {summary}{extra}",
+                    fg=self.palette["ok"],
+                )
+        finally:
+            self.root.after(2000, self._refresh_devices)
 
     def quit_app(self) -> None:
         self.stop_server()
