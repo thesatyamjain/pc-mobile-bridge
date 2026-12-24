@@ -82,4 +82,4 @@ jobs:
         run: |
           mv artifacts/windows-exe/PCMobileBridge.exe "artifacts/PCMobileBridge-${TAG}.exe"
           mv artifacts/android-apk/PCMobileBridge-android.apk "artifacts/PCMobileBridge-${TAG}-android.apk"
-          gh release create "$TAG" "artifacts/PCMobileBridge-${TAG}.exe" "artifacts/PCMobileBridge-${TAG}-android.apk" --generate-notes --title "$TAG"
+          gh release create "$TAG" "artifacts/PCMobileBridge-${TAG}.exe" "artifacts/PCMobileBridge-${TAG}-android.apk" --repo "${{ github.repository }}" --target "${{ github.sha }}" --generate-notes --title "$TAG"
