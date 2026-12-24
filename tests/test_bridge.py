@@ -14,7 +14,12 @@ class FakeCatalog(AppCatalog):
     def __init__(self) -> None:
         super().__init__()
         self.launched: list[str] = []
-        self._sample = InstalledApp(id="0123456789abcdef", name="Notepad", app_id="Microsoft.WindowsNotepad!App")
+        self._sample = InstalledApp(
+            id="0123456789abcdef",
+            name="Notepad",
+            app_id="Microsoft.WindowsNotepad!App",
+            folder="Accessories",
+        )
 
     def list_apps(self, force_refresh: bool = False) -> list[InstalledApp]:
         return [self._sample]
