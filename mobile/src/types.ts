@@ -2,6 +2,7 @@ export interface InstalledApp {
   id: string;
   name: string;
   app_id: string;
+  folder?: string | null;
 }
 
 export interface WindowInfo {
