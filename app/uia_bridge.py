@@ -51,7 +51,21 @@ INTERACTIVE_KINDS = {
 }
 
 CHROME_BUTTON_NAMES = {"Minimize", "Maximize", "Restore", "Close", "System"}
+CHROME_PREFIXES = ("Minimize", "Minimise", "Maximize", "Maximise", "Restore", "Close")
+CHROME_AUTOMATION_IDS = {"Minimize", "Maximize", "Restore", "Close", "SystemMenuBar"}
 ALLOWED_SPECIAL_KEYS = {"{Enter}", "{Back}", "{Tab}", "{Esc}", "{Up}", "{Down}", "{Left}", "{Right}"}
+
+
+def _is_window_chrome(ctype: str, name: str, automation_id: str) -> bool:
+    if ctype == "TitleBarControl":
+        return True
+    if automation_id in CHROME_AUTOMATION_IDS:
+        return True
+    if ctype == "MenuBarControl" and name == "System":
+        return True
+    if ctype in ("ButtonControl", "MenuItemControl") and (name == "System" or name.startswith(CHROME_PREFIXES)):
+        return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -68,6 +82,7 @@ def serialize_control_node(
     value: str | None = None,
     checked: bool | None = None,
     is_password: bool = False,
+    rect: list[int] | None = None,
     children: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Pure serializer for a UIA control node (also used in unit tests)."""
@@ -81,6 +96,7 @@ def serialize_control_node(
         "value": value,
         "checked": checked,
         "is_password": is_password,
+        "rect": rect,
         "children": children or [],
     }
 
@@ -204,8 +220,18 @@ class UIABridge:
                         return None
                     ctype = ctrl.ControlTypeName or "CustomControl"
                     name = (ctrl.Name or "").strip()
+                    auto_id = (getattr(ctrl, "AutomationId", "") or "").strip()
+                    if depth > 0 and _is_window_chrome(ctype, name, auto_id):
+                        return None
                     enabled = bool(ctrl.IsEnabled)
                     is_password = bool(getattr(ctrl, "IsPassword", False))
+                    rect_list: list[int] | None = None
+                    try:
+                        br = ctrl.BoundingRectangle
+                        if br and br.right > br.left and br.bottom > br.top:
+                            rect_list = [int(br.left), int(br.top), int(br.right), int(br.bottom)]
+                    except Exception:  # noqa: BLE001
+                        rect_list = None
                 except Exception:  # noqa: BLE001
                     return None
 
@@ -260,6 +286,7 @@ class UIABridge:
                     value=value,
                     checked=checked,
                     is_password=is_password,
+                    rect=rect_list,
                     children=children_out,
                 )
 
