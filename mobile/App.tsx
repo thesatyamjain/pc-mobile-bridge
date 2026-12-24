@@ -27,7 +27,7 @@ import { InstalledApp, Theme, UISnapshot, WindowInfo } from "./src/types";
 const STORAGE_URL_KEY = "pc_bridge_url";
 const STORAGE_TOKEN_KEY = "pc_bridge_token";
 const REQUEST_TIMEOUT_MS = 8000;
-const HUES = ["#0F766E", "#1D4ED8", "#4338CA", "#B45309", "#BE123C", "#15803D", "#6D28D9", "#0369A1"];
+const HUES = ["#1D4ED8", "#0F766E", "#4338CA", "#B45309", "#BE123C", "#15803D", "#6D28D9", "#0369A1"];
 
 function tileColor(name: string): string {
   let h = 0;
@@ -55,10 +55,12 @@ function AppIconTile({
   app,
   baseUrl,
   token,
+  surfaceBg,
 }: {
   app: InstalledApp;
   baseUrl: string;
   token: string;
+  surfaceBg: string;
 }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
@@ -70,7 +72,7 @@ function AppIconTile({
   }
   const cleanBase = baseUrl.replace(/\/+$/, "");
   return (
-    <View style={styles.tileIconWrap}>
+    <View style={[styles.tileIconWrap, { backgroundColor: surfaceBg }]}>
       <Image
         source={{
           uri: `${cleanBase}/api/apps/${app.id}/icon`,
@@ -93,26 +95,26 @@ function BridgeApp() {
     () =>
       scheme === "dark"
         ? {
-            bg: "#111315",
-            surface: "#191C20",
-            muted: "#22262C",
-            ink: "#F1F3F5",
-            ink2: "#9BA3AE",
-            border: "#2C3139",
-            accent: "#14B8A6",
-            accentInk: "#081C1A",
+            bg: "#0D0E11",
+            surface: "#16181D",
+            muted: "#1F2229",
+            ink: "#F3F3F1",
+            ink2: "#989BA4",
+            border: "#292D36",
+            accent: "#60A5FA",
+            accentInk: "#091324",
             danger: "#F87171",
           }
         : {
-            bg: "#F6F5F2",
+            bg: "#FAF9F6",
             surface: "#FFFFFF",
-            muted: "#EEECE7",
-            ink: "#17191C",
-            ink2: "#525760",
-            border: "#DFDCD4",
-            accent: "#0F766E",
+            muted: "#F1EFEA",
+            ink: "#141413",
+            ink2: "#575651",
+            border: "#E2DFD7",
+            accent: "#1D4ED8",
             accentInk: "#FFFFFF",
-            danger: "#B91C1C",
+            danger: "#DC2626",
           },
     [scheme]
   );
@@ -401,18 +403,24 @@ function BridgeApp() {
                       }
                     }}
                   />
-                  <Pressable style={[styles.btn, { backgroundColor: theme.surface, margin: 16 }]} onPress={() => setScanning(false)}>
+                  <Pressable
+                    style={[styles.btn, { backgroundColor: theme.surface, margin: 16 }]}
+                    onPress={() => setScanning(false)}
+                  >
                     <Text style={{ color: theme.ink, fontWeight: "600" }}>Cancel Scan</Text>
                   </Pressable>
                 </View>
               ) : (
-                <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <View style={[styles.card, { backgroundColor: theme.surface }]}>
                   <Text style={[styles.h1, { color: theme.ink }]}>Pair with Windows PC</Text>
                   <Text style={[styles.muted, { color: theme.ink2 }]}>
-                    Scan the QR code from the PC Mobile Bridge app or enter the URL and token manually.
+                    Scan the QR code from PC Mobile Bridge or connect with your LAN URL.
                   </Text>
                   <Pressable
-                    style={[styles.btn, { backgroundColor: theme.accent, borderColor: theme.accent }]}
+                    style={({ pressed }) => [
+                      styles.btn,
+                      { backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 },
+                    ]}
                     onPress={async () => {
                       if (!permission?.granted) {
                         const res = await requestPermission();
@@ -424,10 +432,11 @@ function BridgeApp() {
                       setScanning(true);
                     }}
                   >
-                    <Text style={{ color: theme.accentInk, fontWeight: "700" }}>Scan PC QR Code</Text>
+                    <Text style={{ color: theme.accentInk, fontWeight: "700", fontSize: 15 }}>Scan PC QR Code</Text>
                   </Pressable>
+                  <View style={[styles.divider, { backgroundColor: theme.border }]} />
                   <TextInput
-                    style={[styles.input, { backgroundColor: theme.bg, borderColor: theme.border, color: theme.ink }]}
+                    style={[styles.input, { backgroundColor: theme.muted, color: theme.ink }]}
                     value={serverUrl}
                     onChangeText={setServerUrl}
                     placeholder="http://192.168.x.x:8765"
@@ -437,7 +446,7 @@ function BridgeApp() {
                     keyboardType="url"
                   />
                   <TextInput
-                    style={[styles.input, { backgroundColor: theme.bg, borderColor: theme.border, color: theme.ink }]}
+                    style={[styles.input, { backgroundColor: theme.muted, color: theme.ink }]}
                     value={token}
                     onChangeText={setToken}
                     placeholder="Pairing token"
@@ -448,10 +457,15 @@ function BridgeApp() {
                   {!!error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
                   <Pressable
                     disabled={loading}
-                    style={[styles.btn, { backgroundColor: theme.surface, borderColor: theme.border, opacity: loading ? 0.5 : 1 }]}
+                    style={({ pressed }) => [
+                      styles.btn,
+                      { backgroundColor: theme.muted, opacity: loading ? 0.5 : pressed ? 0.78 : 1 },
+                    ]}
                     onPress={() => pairWith(serverUrl, token)}
                   >
-                    <Text style={{ color: theme.ink, fontWeight: "600" }}>{loading ? "Connecting..." : "Connect Manually"}</Text>
+                    <Text style={{ color: theme.ink, fontWeight: "600" }}>
+                      {loading ? "Connecting..." : "Connect Manually"}
+                    </Text>
                   </Pressable>
                 </View>
               )}
@@ -460,51 +474,74 @@ function BridgeApp() {
 
           {view === "drawer" && (
             <View style={{ flex: 1 }}>
-              <View style={[styles.topbar, { borderBottomColor: theme.border }]}>
-                <Text style={[styles.title, { color: theme.ink }]}>PC Apps</Text>
+              <View style={styles.topbar}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.headerTitle, { color: theme.ink }]}>PC Apps</Text>
+                  <Text style={{ color: theme.ink2, fontSize: 12 }}>
+                    {apps.length} installed · {windows.length} open
+                  </Text>
+                </View>
                 <Pressable
-                  style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  style={({ pressed }) => [
+                    styles.pillBtn,
+                    { backgroundColor: theme.muted, opacity: pressed ? 0.72 : 1 },
+                  ]}
                   onPress={() => loadDrawer(true)}
                 >
                   <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Refresh</Text>
                 </Pressable>
                 <Pressable
-                  style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  style={({ pressed }) => [
+                    styles.pillBtn,
+                    { backgroundColor: theme.muted, opacity: pressed ? 0.72 : 1 },
+                  ]}
                   onPress={async () => {
                     closeWs();
                     await AsyncStorage.multiRemove([STORAGE_URL_KEY, STORAGE_TOKEN_KEY]);
                     setView("pair");
                   }}
                 >
-                  <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Unpair</Text>
+                  <Text style={{ color: theme.ink2, fontWeight: "600", fontSize: 13 }}>Unpair</Text>
                 </Pressable>
               </View>
-              <View style={{ padding: 14, gap: 10 }}>
-                <TextInput
-                  style={[styles.input, { backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink }]}
-                  value={search}
-                  onChangeText={setSearch}
-                  placeholder="Search Windows apps..."
-                  placeholderTextColor={theme.ink2}
-                  clearButtonMode="while-editing"
-                />
+
+              <View style={{ paddingHorizontal: 16, paddingBottom: 12, gap: 12 }}>
+                <View style={[styles.searchBox, { backgroundColor: theme.muted }]}>
+                  <TextInput
+                    style={[styles.searchInput, { color: theme.ink }]}
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Search Windows apps..."
+                    placeholderTextColor={theme.ink2}
+                  />
+                  {!!search && (
+                    <Pressable onPress={() => setSearch("")} hitSlop={8}>
+                      <Text style={{ color: theme.ink2, fontWeight: "700", fontSize: 15 }}>×</Text>
+                    </Pressable>
+                  )}
+                </View>
+
                 {!!error && (
-                  <View style={[styles.inlineErr, { borderColor: theme.danger }]}>
+                  <View style={[styles.inlineErr, { backgroundColor: theme.surface, borderColor: theme.danger }]}>
                     <Text style={{ color: theme.danger, fontSize: 13, flex: 1 }}>{error}</Text>
                     <Pressable onPress={() => loadDrawer(false)}>
                       <Text style={{ color: theme.accent, fontWeight: "700", fontSize: 13 }}>Retry</Text>
                     </Pressable>
                   </View>
                 )}
+
                 {windows.length > 0 && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                     {windows.map((w) => (
                       <Pressable
                         key={w.id}
                         onPress={() => openWindow(w.id)}
-                        style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                        style={({ pressed }) => [
+                          styles.winChip,
+                          { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 },
+                        ]}
                       >
-                        <Text style={{ color: theme.ink, fontWeight: "500", fontSize: 13 }} numberOfLines={1}>
+                        <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }} numberOfLines={1}>
                           {w.name}
                         </Text>
                       </Pressable>
@@ -512,21 +549,24 @@ function BridgeApp() {
                   </ScrollView>
                 )}
               </View>
+
               <FlatList
                 key={numCols}
                 data={filteredApps}
                 numColumns={numCols}
                 keyExtractor={(item) => item.id}
-                contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 24, flexGrow: 1 }}
-                refreshControl={<RefreshControl refreshing={loading} onRefresh={() => loadDrawer(true)} tintColor={theme.accent} />}
+                contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 28, flexGrow: 1 }}
+                refreshControl={
+                  <RefreshControl refreshing={loading} onRefresh={() => loadDrawer(true)} tintColor={theme.accent} />
+                }
                 ListEmptyComponent={
                   !loading ? (
-                    <View style={{ padding: 32, alignItems: "center", gap: 12 }}>
+                    <View style={{ padding: 36, alignItems: "center", gap: 12 }}>
                       <Text style={{ color: theme.ink2, fontSize: 15 }}>No matching apps found.</Text>
                       {!!search && (
                         <Pressable
                           onPress={() => setSearch("")}
-                          style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                          style={[styles.pillBtn, { backgroundColor: theme.surface }]}
                         >
                           <Text style={{ color: theme.ink, fontWeight: "600" }}>Clear search</Text>
                         </Pressable>
@@ -535,8 +575,14 @@ function BridgeApp() {
                   ) : undefined
                 }
                 renderItem={({ item }) => (
-                  <Pressable onPress={() => launchApp(item.id)} style={[styles.tile, { width: `${100 / numCols}%` }]}>
-                    <AppIconTile app={item} baseUrl={serverUrl} token={token} />
+                  <Pressable
+                    onPress={() => launchApp(item.id)}
+                    style={({ pressed }) => [
+                      styles.tile,
+                      { width: `${100 / numCols}%`, opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <AppIconTile app={item} baseUrl={serverUrl} token={token} surfaceBg={theme.surface} />
                     <Text style={[styles.tileLabel, { color: theme.ink }]} numberOfLines={2}>
                       {item.name}
                     </Text>
@@ -548,9 +594,12 @@ function BridgeApp() {
 
           {view === "ui" && (
             <View style={{ flex: 1 }}>
-              <View style={[styles.topbar, { borderBottomColor: theme.border }]}>
+              <View style={[styles.topbar, { borderBottomWidth: 1, borderBottomColor: theme.border }]}>
                 <Pressable
-                  style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  style={({ pressed }) => [
+                    styles.pillBtn,
+                    { backgroundColor: theme.muted, opacity: pressed ? 0.72 : 1 },
+                  ]}
                   onPress={() => {
                     closeWs();
                     setView("drawer");
@@ -561,14 +610,17 @@ function BridgeApp() {
                 </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.title, { color: theme.ink }]} numberOfLines={1}>
-                    {snapshot ? (snapshot.window_title || "Active Window") : "Connecting..."}
+                    {snapshot ? snapshot.window_title || "Active Window" : "Connecting..."}
                   </Text>
                   {wsStatus === "reconnecting" && (
-                    <Text style={{ color: theme.danger, fontSize: 11 }}>Reconnecting to PC...</Text>
+                    <Text style={{ color: theme.danger, fontSize: 11 }}>Reconnecting · HTTP fallback active</Text>
                   )}
                 </View>
                 <Pressable
-                  style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                  style={({ pressed }) => [
+                    styles.pillBtn,
+                    { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 },
+                  ]}
                   onPress={() => {
                     if (wsRef.current?.readyState === WebSocket.OPEN) {
                       wsRef.current.send(JSON.stringify({ type: "refresh" }));
@@ -577,22 +629,25 @@ function BridgeApp() {
                     }
                   }}
                 >
-                  <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>Sync</Text>
+                  <Text style={{ color: theme.accentInk, fontWeight: "600", fontSize: 13 }}>Sync</Text>
                 </Pressable>
               </View>
 
               <ScrollView contentContainerStyle={{ padding: 14, gap: 10, flexGrow: 1 }}>
                 {!!error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
                 {!snapshot ? (
-                  <View style={{ padding: 24, alignItems: "center", gap: 10 }}>
+                  <View style={{ padding: 32, alignItems: "center", gap: 12 }}>
                     <ActivityIndicator color={theme.accent} />
                     <Text style={{ color: theme.ink2 }}>Reading active Windows UI...</Text>
                   </View>
                 ) : !snapshot.has_semantic_ui ? (
-                  <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                    <Text style={{ color: theme.ink, fontWeight: "700", fontSize: 16 }}>No native UI controls exposed</Text>
+                  <View style={[styles.card, { backgroundColor: theme.surface }]}>
+                    <Text style={{ color: theme.ink, fontWeight: "700", fontSize: 16 }}>
+                      No native UI controls exposed
+                    </Text>
                     <Text style={{ color: theme.ink2, lineHeight: 20 }}>
-                      This window uses custom/GPU rendering (or runs as Administrator) and does not expose Windows UI Automation controls without video streaming.
+                      This window uses custom/GPU rendering (or runs as Administrator) and does not expose Windows UI
+                      Automation controls without video streaming.
                     </Text>
                   </View>
                 ) : snapshot.tree ? (
@@ -617,7 +672,10 @@ function BridgeApp() {
                   <Pressable
                     key={code}
                     onPress={() => sendKey(code)}
-                    style={[styles.smallBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                    style={({ pressed }) => [
+                      styles.pillBtn,
+                      { backgroundColor: theme.surface, opacity: pressed ? 0.72 : 1 },
+                    ]}
                   >
                     <Text style={{ color: theme.ink, fontWeight: "600", fontSize: 13 }}>{label}</Text>
                   </Pressable>
@@ -642,28 +700,39 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   pairWrap: { flex: 1, justifyContent: "center", padding: 20 },
-  scannerBox: { flex: 1, borderRadius: 16, overflow: "hidden", justifyContent: "flex-end" },
-  card: { borderWidth: 1, borderRadius: 14, padding: 20, gap: 12 },
-  h1: { fontSize: 20, fontWeight: "700" },
+  scannerBox: { flex: 1, borderRadius: 18, overflow: "hidden", justifyContent: "flex-end" },
+  card: { borderRadius: 16, padding: 22, gap: 12 },
+  h1: { fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },
   muted: { fontSize: 14, lineHeight: 20 },
+  divider: { height: 1, marginVertical: 4 },
   topbar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
-  title: { fontSize: 17, fontWeight: "700" },
-  btn: { minHeight: 46, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
-  smallBtn: { minHeight: 36, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-  input: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 15 },
-  inlineErr: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 10, padding: 10 },
+  headerTitle: { fontSize: 22, fontWeight: "700", letterSpacing: -0.5 },
+  title: { fontSize: 16, fontWeight: "700", letterSpacing: -0.2 },
+  btn: { minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  pillBtn: { minHeight: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
+  winChip: { minHeight: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    gap: 8,
+  },
+  searchInput: { flex: 1, fontSize: 15, paddingVertical: 8 },
+  input: { minHeight: 46, borderRadius: 12, paddingHorizontal: 14, fontSize: 15 },
+  inlineErr: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 12 },
   tile: { alignItems: "center", paddingVertical: 10, paddingHorizontal: 4, gap: 6 },
-  tileIcon: { width: 54, height: 54, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  tileIconWrap: { width: 54, height: 54, borderRadius: 15, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  tileImg: { width: 46, height: 46 },
+  tileIcon: { width: 56, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  tileIconWrap: { width: 56, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  tileImg: { width: 42, height: 42 },
   tileInitials: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
-  tileLabel: { fontSize: 12, fontWeight: "500", textAlign: "center" },
+  tileLabel: { fontSize: 12, fontWeight: "500", textAlign: "center", lineHeight: 16 },
   keybar: { maxHeight: 58, borderTopWidth: 1 },
 });
